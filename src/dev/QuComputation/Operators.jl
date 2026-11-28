@@ -421,6 +421,8 @@ function rotation( ax::Vector, θ::Real)
 	Operator( cos(θ/2)*g_Id() - im*sin(θ/2) * ax' * [X,Y,Z])
 end
 
+#========================================================================================#
+# Module display methods:
 #-----------------------------------------------------------------------------------------
 """
 	string( op::Operator)
@@ -428,7 +430,7 @@ end
 Convert the Operator op to a String.
 """
 function Base.string( op::Operator)
-	string( "Operator: ", op.matrix)
+	string( "Operator: ", @invoke Base.string( op::Tensor))
 end
 
 Base.String( op::Operator) = string(op)
@@ -440,7 +442,7 @@ Base.String( op::Operator) = string(op)
 Display the given Operator op.
 """
 function Base.show( io::IO, op::Operator)
-	print( io, string(op))
+	println( io, string(op))
 end
 
 #-----------------------------------------------------------------------------------------
@@ -450,14 +452,8 @@ end
 Display the Operator op in verbose form.
 """
 function Base.show( io::IO, ::MIME"text/plain", op::Operator)
-	println( io, nbits(op), "-qubit Operator:")
-	for i in 1:size(op.matrix,1)
-		print( io, " ")
-		for j in 1:size(op.matrix,2)
-			print( io, rpad(round(op.matrix[i,j],digits=2),16))
-		end
-		println()
-	end
+	print( io, nbits(op), "-qubit Operator: ")
+	@invoke Base.show( io, MIME("text/plain"), op::Tensor)
 end
 
 #========================================================================================#

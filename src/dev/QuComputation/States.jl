@@ -49,7 +49,7 @@ tomatrix(m::AbstractMatrix)		= Matrix(m)						# Conversion to Matrix
 
 A State is a collection of one or more qubits entangled together in a Kronecker product.
 """
-struct State <: Tensor{Complex,1}
+struct State <: Tensor{Complex,2}
 	amp::Matrix{Complex}									# The State's amplitudes
 
 	"Construct a State from the given amplitudes. The amplitudes are normalised to unit length."
@@ -69,7 +69,6 @@ struct State <: Tensor{Complex,1}
 		# Convert to normalised complex Vector in appropriate ket or bra mode
 		new( ComplexF64.(amp/nrm))
 	end
-
 end
 
 #========================================================================================#
@@ -216,6 +215,8 @@ bitstate( ax::Bool...) = bitstate(ax)
 Base.length(s::State) = length(s.amp)
 Base.size(s::State) = size(s.amp)
 Base.getindex(s::State,i::Integer) = getindex(s.amp,i)
+Base.getindex(s::State,i::Integer,j::Integer) = getindex(s.amp,i,j)
+Base.lastindex(s::State) = length(s.amp)
 
 #-----------------------------------------------------------------------------------------
 """
@@ -349,6 +350,8 @@ function bitprod(nbits::Int)
     [dec2bits(i,nbits) for i in 1:1<<nbits]
 end
 
+#========================================================================================#
+# Module display methods:
 #-----------------------------------------------------------------------------------------
 """
 	string( s::State)
@@ -356,11 +359,8 @@ end
 Convert the State s to a String.
 """
 function Base.string( s::State)
-	str = (isket(s) ? "ket" : "bra") * "-State{" * string(nbits(s)) * "}["
-	for i in 1:length(s)-1
-		str = str * "$(round(s[i],digits=4)), "
-	end
-	str = str * "$(round(s[end],digits=4))]"
+	str = (isket(s) ? "ket" : "bra") * "-State{" * string(nbits(s)) * "}"
+	str *= @invoke Base.string( s::Tensor)
 end
 
 Base.String( s::State) = string(s)
@@ -372,7 +372,7 @@ Base.String( s::State) = string(s)
 Display the given State.
 """
 function Base.show( io::IO, s::State)
-	print( io, string(s))
+	println( io, string(s))
 end
 
 #-----------------------------------------------------------------------------------------
@@ -389,9 +389,9 @@ function Base.show( io::IO, ::MIME"text/plain", s::State)
 	for bits in bitprod(nb)
 		ampl = s[bits]
 		println( io, " ",
-			bits2str(bits), " : ", rpad(round(ampl,digits=4),18),
-			": prob=", rpad(round(abs(ampl'*ampl),digits=4),7),
-			": phase=", round(angle(ampl),digits=4)
+			bits2str(bits), " : ", format_complex(ampl),
+			": prob=", format_complex(abs(ampl'*ampl)),
+			": phase=", format_complex(angle(ampl))
 		)
 	end
 end
@@ -422,7 +422,8 @@ const ON = on(1)
 
 Format bit vector as string
 """
-function bits2str( ax::AmplitudeIndex, npad::Int=2)
+function bits2str( ax::AmplitudeIndex)
+	npad = round( Int, log10(2^length(ax)), RoundUp)
 	"|" * string([+s for s in ax]...) * "> == |" * lpad(string(bits2dec(ax)), npad) * ">"
 end
 

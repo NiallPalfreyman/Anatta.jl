@@ -11,10 +11,11 @@ Author: Niall Palfreyman, 30/10/2026
 module Tensors
 
 # Externally callable symbols of the Tensors module:
-export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation
+export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation, format_complex
 
 # Imports:
 using LinearAlgebra: I, adjoint
+using Printf
 
 #========================================================================================#
 # Module types:
@@ -22,9 +23,9 @@ using LinearAlgebra: I, adjoint
 """
 	Tensor
 
-Tensor is our term for AbstractArray or a Number.
+Tensor derives from AbstractArray or a Number.
 """
-Tensor = AbstractArray
+abstract type Tensor{T,N} <: AbstractArray{T,N} end
 
 #========================================================================================#
 # Module methods:
@@ -38,11 +39,11 @@ Define ∘ as an infix operator for the tensor (or Kronecker) product of two Ten
 
 #-----------------------------------------------------------------------------------------
 """
-	kpow( T::Tensor, d::Int)
+	kpow( T::AbstractArray, d::Int)
 
 Kronecker the Tensor T d times with itself.
 """
-function kpow( T::Tensor, d::Int)
+function kpow( T::AbstractArray, d::Int)
 	if d==0
 		# Base case:
 		return 1.0
@@ -60,12 +61,12 @@ end
 
 #-----------------------------------------------------------------------------------------
 """
-	isclose( T::Union{Tensor,Number}, U::Union{Tensor,Number}, tolerance::Float64=1e-6)
+	isclose( T::Union{AbstractArray,Number}, U::Union{AbstractArray,Number}, tolerance::Float64=1e-6)
 
-Check whether all elements of the Tensor T are close to those of the Tensor U.
+Check if all elements of Tensor T are close to those of Tensor U within the given tolerance.
 """
-function isclose( T::Union{Tensor,Number}, U::Union{Tensor,Number}, tolerance::Float64=1e-6)
-	all(abs.(T.-U) .< tolerance)
+function isclose( T::Union{AbstractArray,Number}, U::Union{AbstractArray,Number}, tol::Float64=1e-6)
+	all(abs.(T.-U) .< tol)
 end
 
 #-----------------------------------------------------------------------------------------
@@ -109,6 +110,153 @@ function ispermutation( T::Tensor)
 
     all(sum(T, dims=1) .== 1) &&
     all(sum(T, dims=2) .== 1)
+end
+
+#========================================================================================#
+# Module display methods:
+#-----------------------------------------------------------------------------------------
+"""
+	Extend Base.string() for Tensors
+"""
+function Base.string( T::Tensor)
+    return _compact_tensor( T)
+end
+
+#-----------------------------------------------------------------------------------------
+"""
+	show( io, Tensor)
+
+	Used when Tensor appears inside arrays, dictionaries, logging output, etc.
+"""
+function Base.show( io::IO, T::Tensor)
+    println( io, _compact_tensor( T))
+end
+
+#-----------------------------------------------------------------------------------------
+"""
+	show( io, ::MIME"text/plain", Tensor)
+
+	Pretty REPL display.
+"""
+function Base.show( io::IO, ::MIME"text/plain", T::Tensor)
+    println( io, "Tensor", size(T), ":")
+    print( io, _pretty_tensor( T))
+end
+
+#========================================================================================#
+# Internal formatting utilities:
+#-----------------------------------------------------------------------------------------
+const DISPLAY_DIGITS = 2		# Display configuration: digits and padding
+const DISPLAY_PAD    = 2
+
+#-----------------------------------------------------------------------------------------
+"""
+	Format a real number.
+
+Values sufficiently close to zero are suppressed and returned as "". Values sufficiently close
+to an integer are displayed as integers.
+"""
+function _format_part( r::Real)
+    tol = 0.5 * 10.0^(-DISPLAY_DIGITS)
+    abs(r) < tol && return ""
+
+    n = round(Int, r)
+    if abs(r - n) < tol
+        return string(n)
+    end
+
+    @sprintf( "%.*f", DISPLAY_DIGITS, r)
+end
+
+#-----------------------------------------------------------------------------------------
+"""
+Format a complex number.
+
+Examples:
+
+    0                -> "0"
+    1 + 0im          -> "1"
+    0 + 2im          -> "2im"
+    0 - 2im          -> "-2im"
+    3 + 4im          -> "3+4im"
+    3 - 4im          -> "3-4im"
+"""
+function format_complex( z::Number)
+    re = _format_part(real(z))
+    im = _format_part(imag(z))
+
+    if isempty(re) && isempty(im)			# z is essentially zero
+        return "0"
+    end
+
+    if isempty(im)							# z is essentially real (Im(z) == 0)
+        return re
+    end
+
+    if isempty(re)							# z is essentially imaginary (Re(z) == 0)
+        return im * "i"
+    end
+
+    if startswith(im, "-")					# z is fully complex
+        return re * "-" * im[2:end] * "im"
+	end
+    
+	return re * "+" * im * "im"
+end
+
+#-----------------------------------------------------------------------------------------
+"""
+	Calculate column-alignment formatting of Tensor T.
+"""
+function _tensor_strings( T::Tensor)
+    entries = [format_complex(T[i,j])
+            for i in axes(T,1), j in axes(T,2)]
+
+    widths = [
+        maximum(length(entries[i,j]) for i in axes(T,1))
+        for j in axes(T,2)
+    ]
+
+    return entries, widths
+end
+
+#-----------------------------------------------------------------------------------------
+"""
+	Return Tensor T as a pretty-printed string.
+"""
+function _pretty_tensor( T::Tensor)
+    entries, widths = _tensor_strings(T)
+    lines = String[]
+
+    for i in axes(T,1)
+        row = String[]
+
+        for j in axes(T,2)
+            push!( row, lpad(
+				entries[i,j], widths[j] + DISPLAY_PAD
+			))
+        end
+        push!( lines, join(row))
+    end
+
+    join( lines, "\n")
+end
+
+#-----------------------------------------------------------------------------------------
+"""
+	Return Tensor T as a compact string.
+"""
+function _compact_tensor( T::Tensor)
+    rows = String[]
+    for i in axes(T,1)
+        cols = String[]
+        for j in axes(T,2)
+            push!( cols, format_complex( T[i,j]))
+        end
+        push!( rows, join(cols, " "))
+    end
+
+    "[" * join(rows,"; ") * "]"
 end
 
 #========================================================================================#
