@@ -10,14 +10,14 @@ Author: Niall Palfreyman, 10/11/2026
 module Operators
 
 # Externally callable symbols of the Operators module:
-export Operator, ∘, projector, ishermitian, isunitary, nbits, ctrl, s_x, s_y, s_z,
+export Operator, ∘, ishermitian, isunitary, projector, trace, nbits, ctrl, s_x, s_y, s_z,
 		g_X, g_Y, g_Z, g_Id, g_Rx, g_Ry, g_Rz, g_Rk, g_S, g_T, g_U1, g_V, g_Yroot, g_H,
 		c_Not, c_Not0
 # Reexport States:
-export State, @x_str, ket, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits,
-		off, on, OFF, ON, normalise!, pure, mixed, uniform, bitstate, density
+export State, ket, pure, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits,
+		off, on, OFF, ON, basis, bitket, density
 # Reexport Tensors:
-export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation
+export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation, format_complex
 
 # Imports:
 include( "States.jl")
@@ -195,22 +195,22 @@ end
 
 #-----------------------------------------------------------------------------------------
 """
-	projector( s::State)
-
-Projection (density) operator of the state s.
-"""
-function projector( s::State)
-    Operator( density(s))
-end
-
-#-----------------------------------------------------------------------------------------
-"""
 	g_H( d::Int=1)
 
 Hadamard gate: Creates a superposition of the basis states |0> and |1>.
 """
 function g_H( d::Int=1)
 	Operator( [1 1;1 -1]/sqrt(2), d)
+end
+
+#-----------------------------------------------------------------------------------------
+"""
+	projector( s::State)
+
+Projection (density) operator onto the state s.
+"""
+function projector( s::State)
+    Operator( density(s))
 end
 
 #========================================================================================#
@@ -391,22 +391,17 @@ end
 """
 	ishermitian( op::Operator)
 
-Check whether the Operator op is hermitian.
+Check whether the Operator op is hermitian. Hermitian operators implement the Measurement of States.
 """
-function ishermitian( op::Operator)
-	isclose(op,op')
-end
+ishermitian( op::Operator) = ishermitian( op.matrix)
 
 #-----------------------------------------------------------------------------------------
 """
 	isunitary( op::Operator)
 
-Check whether the Operator op is unitary.
+Check whether the Operator op is unitary. Unitary operators implement the Dynamics of States.
 """
-function isunitary( op::Operator)
-	m = op.matrix
-	isclose(m*m',Matrix(I(size(m,1))))
-end
+isunitary( op::Operator) = isunitary( op)
 
 #-----------------------------------------------------------------------------------------
 """
@@ -420,6 +415,16 @@ function rotation( ax::Vector, θ::Real)
 	)
 	Operator( cos(θ/2)*g_Id() - im*sin(θ/2) * ax' * [X,Y,Z])
 end
+#-----------------------------------------------------------------------------------------
+"""
+	trace( op::Operator)
+
+Trace of the Operator op.
+"""
+function trace( op::Operator)
+    sum( [op[i,i] for i in 1:size(op,1)])
+end
+
 
 #========================================================================================#
 # Module display methods:

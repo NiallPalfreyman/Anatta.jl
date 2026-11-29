@@ -9,10 +9,10 @@ Author: Niall Palfreyman, 30/10/2026
 module States
 
 # Externally callable symbols of the States module:
-export State, @x_str, ket, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits,
-		off, on, OFF, ON, normalise!, pure, mixed, uniform, bitstate, density
+export State, ket, pure, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits,
+		off, on, OFF, ON, basis, bitket, density
 # Reexport Tensors:
-export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation
+export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation, format_complex
 
 # Imports:
 include( "Tensors.jl")
@@ -27,11 +27,6 @@ using .Tensors
 AmplitudeIndex is a logical vector for indexing the amplitudes of a qubit-based State.
 """
 AmplitudeIndex = AbstractVector{Bool}
-
-"@x_str: Create an AmplitudeIndex from an indexing String containing bit-values"
-macro x_str(idx)
-    :(BitVector($(c=='1' for c in idx)))
-end
 
 #-----------------------------------------------------------------------------------------
 """
@@ -75,16 +70,18 @@ end
 # State constructors:
 #-----------------------------------------------------------------------------------------
 "Construct a ket-State from the given amplitudes."
-ket( amp) = State(reshape(amp,:,1))
-ket( amp...) = ket(collect(amp))
+ket( amp) = State(reshape(amp,:,1))					# Amplitudes specified by amplitude collection
+ket( amp...) = ket(collect(amp))					# Amplitudes specified by arguments
+ket( n::Int=1) = ket( rand(ComplexF64,1<<n))		# Uniformly distributed random n-qubit ket
+pure = ket
 
 "Construct a bra-State from the given amplitudes."
-bra( amp) = State(reshape(amp,1,:))
-bra( amp...) = bra(collect(amp))
+bra( amp) = State(reshape(amp,1,:))					# Amplitudes specified by amplitude collection
+bra( amp...) = bra(collect(amp))					# Amplitudes specified by arguments
+bra( n::Int=1) = bra( rand(ComplexF64,1<<n))		# Uniformly distributed random n-qubit bra
 
 "Query whether State is a ket."
 isket( s::State) = size(s.amp,2)==1
-
 "Query whether State is a bra."
 isbra( s::State) = size(s.amp,1)==1
 
@@ -124,12 +121,12 @@ end
 
 #-----------------------------------------------------------------------------------------
 """
-	pure( n::Int, i::Int)
+	basis( n::Int, i::Int)
 
-Construct an n-qubit State pure in the i-th amplitude. That is, the State is |0...010...0>,
+Construct an n-qubit basis State in the i-th amplitude. That is, the State is |0...010...0>,
 where the 1 is in the i-th position.
 """
-function pure( n::Int, i::Int)
+function basis( n::Int, i::Int)
 	ndims = 1 << n
 	@assert( (n >= 1 && i in 1:ndims), "Invalid number of qubits or amplitude index")
 
@@ -138,39 +135,8 @@ function pure( n::Int, i::Int)
 	State(amp)
 end
 
-"Construct an n-qubit State pure in a randomly selected amplitude."
-pure( n::Int=1) = pure(n, rand(1:1<<n))
-
-#-----------------------------------------------------------------------------------------
-"""
-	mixed( n::Int=1, amps::Union{AbstractVector,Tuple})
-
-Construct an n-qubit State mixed in the specified amplitudes.
-"""
-function mixed( amps::Union{AbstractVector,Tuple})
-	n = log2(length(amps))
-	@assert( (isclose(n,round(n))), "Number of State amplitudes must be a power of 2")
-
-	State(amps)
-end
-
-#-----------------------------------------------------------------------------------------
-"""
-	uniform( locations::BitVector)
-
-Construct an n-qubit State with uniformly distributed amplitudes at the given locations.
-"""
-function uniform( locations::BitVector)
-	n = log2(length(locations))
-	@assert( (isclose(n,round(n))), "Number of State locations must be a power of 2")
-
-	amps = zeros(ComplexF64,length(locations))
-	amps[locations] .= exp.(im*2π*rand(count(locations)))	# Randomise phases of non-zero amplitudes
-	State(amps)
-end
-
-"Construct an n-qubit State with all amplitudes uniformly distributed."
-uniform( n::Int=1) = uniform(BitVector(trues(1<<n)))		# Randomly select a uniform state
+"Construct a random n-qubit basis State."
+basis( n::Int=1) = basis(n, rand(1:1<<n))
 
 #-----------------------------------------------------------------------------------------
 """
@@ -179,7 +145,7 @@ uniform( n::Int=1) = uniform(BitVector(trues(1<<n)))		# Randomly select a unifor
 Construct the n-bit OFF state |000...0>
 """
 function off( n::Int=1)
-	pure(n,1)
+	basis(n,1)
 end
 
 #-----------------------------------------------------------------------------------------
@@ -189,24 +155,27 @@ end
 Construct the n-bit ON state |111...1>
 """
 function on( n::Int=1)
-	pure(n,1<<n)
+	basis(n,1<<n)
 end
 
 #-----------------------------------------------------------------------------------------
 """
-	bitstate( ax::AmplitudeIndex)
+	bitket( ax::AmplitudeIndex)
 
-Construct a state that is true at the given bits.
+Construct a bitket state that is true at the given bits.
 """
-function bitstate( ax::AmplitudeIndex)
-	pure( length(ax), bits2dec(ax))
+function bitket( ax::AmplitudeIndex)
+	basis( length(ax), bits2dec(ax))
 end
 
-"Construct a state that is true at the given decimal value."
-bitstate( idx::Int) = bitstate(dec2bits(idx))
+"Construct a bitket state that is true at the string bits '1'."
+bitket( sx::String) = bitket( bitvec(sx))
 
-"Construct a state that is true at the given bit arguments."
-bitstate( ax::Bool...) = bitstate(ax)
+"Construct a bitket state that is true at the given decimal value."
+bitket( ix::Int) = bitket(dec2bits(ix))
+
+"Construct a bitket state that is true at the given bit arguments."
+bitket( ax::Bool...) = bitket(ax)
 
 #========================================================================================#
 # Module methods:
@@ -227,6 +196,9 @@ Return the amplitude for qubit indexed by bits.
 function Base.getindex( s::State, ax::AmplitudeIndex)
 	s[bits2dec(ax)]
 end
+
+"Return the amplitude for qubit indexed by a String sx"
+Base.getindex( s::State, sx::String) = getindex(s,bitvec(sx))
 
 """
 	getindex( s::State, ax::Bool...)
@@ -280,6 +252,7 @@ function phase( s::State, ax::AmplitudeIndex)
 	angle(s[ax])
 end
 
+phase( s::State, sx::String) = angle(s[sx])
 phase( s::State, idx::Int) = angle(s[idx])
 phase( s::State, ax::Bool...) = phase(s,collect(ax))
 
@@ -293,6 +266,7 @@ function prob( s::State, ax::AmplitudeIndex)
 	abs2(s[ax])							# Calculate squared norm of ax-th amplitude
 end
 
+prob( s::State, sx::String) = prob(s,bitvec(sx))
 prob( s::State, ax::Bool...) = prob(s,collect(ax))
 
 function prob( s::State, i::Int)
@@ -440,8 +414,11 @@ function bits2dec( ax::AmplitudeIndex)
 	1+sum( v * (1 << (length(ax)-i)) for (i,v) in enumerate(ax))
 end
 
-bitvec(ax::AmplitudeIndex)				= BitVector(ax)
-bitvec(idx::AbstractVector{<:Integer})	= BitVector(idx .!= 0)
+#-----------------------------------------------------------------------------------------
+"bitvec: Create a BitVector from a String containing bit-values '1' or other"
+bitvec( sx::String)						= BitVector( [c=='1' for c in sx])
+bitvec( ax::AmplitudeIndex)				= BitVector( ax)
+bitvec( idx::AbstractVector{<:Integer})	= BitVector( idx .!= 0)
 
 #-----------------------------------------------------------------------------------------
 """
@@ -461,11 +438,11 @@ end
 Demonstrate how to use a variety of State constructors and the display() method.
 """
 function demo()
-	stt1 = bitstate(Bool[1,1,0])
+	stt1 = ket(Bool[1,1,0])
 	stt2 = ON ⊗ ON ⊗ OFF
 
 	println("Are these two states approximately equal?")
-	println( "stt1 ≡ bitstate(1,0,1) = ", stt1)
+	println( "stt1 ≡ ket(1,0,1) = ", stt1)
 	println( "stt2 ≡ ON ⊗  OFF ⊗  ON = ", stt2)
 	println( isclose(stt1,stt2) ? "Yes:" : "No:")
 	display(stt1)

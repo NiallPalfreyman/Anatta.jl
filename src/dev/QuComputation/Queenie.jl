@@ -11,14 +11,14 @@ Author: Niall Palfreyman, 11/11/2026
 module Queenie
 
 # Reexport Tensors:
-export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation
+export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation, format_complex
 
 # Reexport States:
-export State, @x_str, ket, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits,
-		off, on, OFF, ON, normalise!, pure, mixed, uniform, bitstate, density
+export State, ket, pure, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits,
+		off, on, OFF, ON, basis, bitket, density
 
 # Reexport Operators:
-export Operator, ∘, projector, ishermitian, isunitary, nbits, ctrl, s_x, s_y, s_z,
+export Operator, ∘, ishermitian, isunitary, projector, trace, nbits, ctrl, s_x, s_y, s_z,
 		g_X, g_Y, g_Z, g_Id, g_Rx, g_Ry, g_Rz, g_Rk, g_S, g_T, g_U1, g_V, g_Yroot, g_H,
 		c_Not, c_Not0
 
