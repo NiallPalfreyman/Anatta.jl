@@ -9,7 +9,7 @@ Author: Niall Palfreyman, 30/10/2026
 module States
 
 # Externally callable symbols of the States module:
-export State, ket, pure, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits,
+export State, ket, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits, bits2str,
 		off, on, OFF, ON, basis, bitket, density
 # Reexport Tensors:
 export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation, format_complex
@@ -20,24 +20,6 @@ using .Tensors
 
 #========================================================================================#
 # Module types:
-#-----------------------------------------------------------------------------------------
-"""
-	AmplitudeIndex
-
-AmplitudeIndex is a logical vector for indexing the amplitudes of a qubit-based State.
-"""
-AmplitudeIndex = AbstractVector{Bool}
-
-#-----------------------------------------------------------------------------------------
-"""
-	tomatrix( v)
-
-Reduce a variety of structures to a canonical matrix form for implementing States and Operators.
-"""
-tomatrix(v::AbstractVector)		= reshape(collect(v), :, 1)		# Conversion to ket form
-tomatrix(v::Tuple)				= reshape(collect(v), 1, :)		# Conversion to bra form
-tomatrix(m::AbstractMatrix)		= Matrix(m)						# Conversion to Matrix
-
 #-----------------------------------------------------------------------------------------
 """
 	State
@@ -66,6 +48,26 @@ struct State <: Tensor{Complex,2}
 	end
 end
 
+#-----------------------------------------------------------------------------------------
+"""
+	AmplitudeIndex
+
+AmplitudeIndex is a logical vector for indexing the amplitudes of a qubit-based State; in
+practice, it is either a BitVector or a Vector{Bool}. Either way, bitvec() converts it into
+a BitVector for internal indexing use.
+"""
+AmplitudeIndex = AbstractVector{Bool}
+
+#-----------------------------------------------------------------------------------------
+"""
+	tomatrix( v)
+
+Reduce a variety of structures to a canonical matrix form for implementing States and Operators.
+"""
+tomatrix(v::AbstractVector)		= reshape(collect(v), :, 1)		# Conversion to ket form
+tomatrix(v::Tuple)				= reshape(collect(v), 1, :)		# Conversion to bra form
+tomatrix(m::AbstractMatrix)		= Matrix(m)						# Conversion to Matrix
+
 #========================================================================================#
 # State constructors:
 #-----------------------------------------------------------------------------------------
@@ -73,17 +75,11 @@ end
 ket( amp) = State(reshape(amp,:,1))					# Amplitudes specified by amplitude collection
 ket( amp...) = ket(collect(amp))					# Amplitudes specified by arguments
 ket( n::Int=1) = ket( rand(ComplexF64,1<<n))		# Uniformly distributed random n-qubit ket
-pure = ket
 
 "Construct a bra-State from the given amplitudes."
 bra( amp) = State(reshape(amp,1,:))					# Amplitudes specified by amplitude collection
 bra( amp...) = bra(collect(amp))					# Amplitudes specified by arguments
 bra( n::Int=1) = bra( rand(ComplexF64,1<<n))		# Uniformly distributed random n-qubit bra
-
-"Query whether State is a ket."
-isket( s::State) = size(s.amp,2)==1
-"Query whether State is a bra."
-isbra( s::State) = size(s.amp,1)==1
 
 #-----------------------------------------------------------------------------------------
 """
@@ -324,6 +320,12 @@ function bitprod(nbits::Int)
     [dec2bits(i,nbits) for i in 1:1<<nbits]
 end
 
+#-----------------------------------------------------------------------------------------
+"Query whether State is a ket."
+isket( s::State) = size(s.amp,2)==1
+"Query whether State is a bra."
+isbra( s::State) = size(s.amp,1)==1 && size(s.amp,2)>1
+
 #========================================================================================#
 # Module display methods:
 #-----------------------------------------------------------------------------------------
@@ -394,11 +396,11 @@ const ON = on(1)
 """
 	bits2str( ax::AmplitudeIndex)
 
-Format bit vector as string
+Format bit vector as string.
 """
 function bits2str( ax::AmplitudeIndex)
 	npad = round( Int, log10(2^length(ax)), RoundUp)
-	"|" * string([+s for s in ax]...) * "> == |" * lpad(string(bits2dec(ax)), npad) * ">"
+	"|" * lpad(string(bits2dec(ax)), npad) * ":" * string([+s for s in ax]...) * ")>"
 end
 
 bits2str(ax::Bool...) = bits2str(ax)

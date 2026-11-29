@@ -14,7 +14,7 @@ export Operator, ∘, ishermitian, isunitary, projector, trace, nbits, ctrl, s_x
 		g_X, g_Y, g_Z, g_Id, g_Rx, g_Ry, g_Rz, g_Rk, g_S, g_T, g_U1, g_V, g_Yroot, g_H,
 		c_Not, c_Not0
 # Reexport States:
-export State, ket, pure, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits,
+export State, ket, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits, bits2str,
 		off, on, OFF, ON, basis, bitket, density
 # Reexport Tensors:
 export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation, format_complex
