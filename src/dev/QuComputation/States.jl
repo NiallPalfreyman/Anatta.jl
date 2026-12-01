@@ -12,7 +12,7 @@ module States
 export State, ket, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits, bits2str,
 		off, on, OFF, ON, basis, bitket, density
 # Reexport Tensors:
-export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation, format_complex
+export Tensor, ⊗, ↑, kpow, ident, isclose, ishermitian, isunitary, ispermutation, format_complex
 
 # Imports:
 include( "Tensors.jl")

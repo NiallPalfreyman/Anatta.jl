@@ -11,7 +11,7 @@ Author: Niall Palfreyman, 11/11/2026
 module Queenie
 
 # Reexport Tensors:
-export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation, format_complex
+export Tensor, ⊗, ↑, kpow, ident, isclose, ishermitian, isunitary, ispermutation, format_complex
 
 # Reexport States:
 export State, ket, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits, bits2str,

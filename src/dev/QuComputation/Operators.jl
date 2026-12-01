@@ -17,7 +17,7 @@ export Operator, ∘, ishermitian, isunitary, projector, trace, nbits, ctrl, s_x
 export State, ket, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits, bits2str,
 		off, on, OFF, ON, basis, bitket, density
 # Reexport Tensors:
-export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation, format_complex
+export Tensor, ⊗, ↑, kpow, ident, isclose, ishermitian, isunitary, ispermutation, format_complex
 
 # Imports:
 include( "States.jl")
@@ -33,7 +33,7 @@ import .States: nbits				# Explicit import to enable method extension to Operato
 An Operator is a transformation of States.
 """
 struct Operator <: Tensor{Complex,2}
-	matrix::Matrix{Complex}									# The operator matrix
+	matrix::Matrix{Complex}											# The operator matrix
 
 	function Operator( matrix::Matrix, d::Int=1)
 		if isclose(matrix,0.0)
@@ -58,7 +58,7 @@ Base.getindex(op::Operator,i::Integer,j::Integer) = getindex(op.matrix,i,j)
 Construct an d-qubit identity gate.
 """
 function g_Id( d::Int=1)
-	Operator([1 0;0 1], d)
+	Operator(ident(d))
 end
 
 #-----------------------------------------------------------------------------------------
@@ -228,29 +228,36 @@ function ctrl( qbxClient::Int, qbxServer::Int, g_Op::Operator)
 
 	prjClient	= projector( OFF)
 	prjServer	= projector( ON)
-	cs_gap		= g_Id( abs(qbxClient-qbxServer))	# Gap in qubits between Client and Server
-	op_width	= g_Id( nbits(g_Op))				# Width in qubits of g_Op
+	cs_fill		= ident( abs(qbxServer-qbxClient)-1)	# Gap in qubits between Client and Server
+	op_fill		= ident( nbits(g_Op))					# Width in qubits of g_Op
+	left_pad	= min(qbxClient,qbxServer) - 1
 
-	if qbxServer > qbxClient						# Build the matrix ...
+	if qbxServer > qbxClient							# Build the matrix ...
 		if qbxServer - qbxClient > 1
-			c_matrix = prjClient ⊗ cs_gap ⊗ op_width + prjServer ⊗ cs_gap ⊗ g_Op
+			c_matrix = prjClient ⊗ cs_fill ⊗ op_fill + prjServer ⊗ cs_fill ⊗ g_Op
 		else
-			c_matrix = prjClient ⊗ op_width + prjServer ⊗ g_Op
+			c_matrix = prjClient ⊗ op_fill + prjServer ⊗ g_Op
 		end
 	else
 		if qbxClient - qbxServer > 1
-			c_matrix = op_width ⊗ cs_gap ⊗ prjClient + g_Op ⊗ cs_gap ⊗ prjServer
+			c_matrix = op_fill ⊗ cs_fill ⊗ prjClient + g_Op ⊗ cs_fill ⊗ prjServer
 		else
-			c_matrix = op_width ⊗ prjClient + g_Op ⊗ prjServer
+			c_matrix = op_fill ⊗ prjClient + g_Op ⊗ prjServer
 		end
 	end
 
-	Operator(c_matrix)								# ... then build the Operator
+	# ... then build the Operator
+	c_op = Operator(c_matrix)
+	if left_pad > 0
+		c_op = g_Id(left_pad) ⊗ c_op
+	end
+
+	c_op
 end
 
 #-----------------------------------------------------------------------------------------
 """
-	c_Not( qbxClient::Int, qbxServer)
+	c_Not( qbxClient::Int=1, qbxServer::Int=2)
 
 Controlled-NOT gate: If client-qubit Then Not server-qubit.
 """
@@ -313,9 +320,9 @@ Apply the Operator op to the State s at the qbx-th bit. Note that op is applied 
 cannot address more bits than are available in s: nbits(op) <= nbits(s)
 """
 function (op::Operator)( s::State, qbx::Int=1)
-	opbits = nbits(op)								# Number of Operator bits
-	nleft  = qbx - 1								# Number of bits to pad left of op
-	nright = nbits(s) - qbx - opbits + 1			# Number of bits to pad right of op
+	opbits = nbits(op)									# Number of Operator bits
+	nleft  = qbx - 1									# Number of bits to pad left of op
+	nright = nbits(s) - qbx - opbits + 1				# Number of bits to pad right of op
 	@assert( nright ≥ 0, "Operator accesses more bits than its argument State")
 
 	if qbx > 1
@@ -342,10 +349,10 @@ Also, note the reversed order of application, in which we apply first op1, and t
 State s: op1(op2)(s) == op2(op1(s)) !
 """
 function (op1::Operator)(op2::Operator, qbx::Int=1)
-	op1bits = nbits(op1)						# Number of Operator bits in op1
-	op2bits = nbits(op2)						# Number of Operator bits in op2
-	nleft  = qbx - 1								# Number of bits to pad left of op1
-	nright = op1bits - qbx - op2bits + 1			# Number of bits to pad right of op1
+	op1bits = nbits(op1)								# Number of Operator bits in op1
+	op2bits = nbits(op2)								# Number of Operator bits in op2
+	nleft  = qbx - 1									# Number of bits to pad left of op1
+	nright = op1bits - qbx - op2bits + 1				# Number of bits to pad right of op1
 	@assert( nright ≥ 0, "2nd Operator accesses more bits than the 1st Operator")
 
 	if qbx > 1

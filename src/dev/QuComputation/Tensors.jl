@@ -11,7 +11,7 @@ Author: Niall Palfreyman, 30/10/2026
 module Tensors
 
 # Externally callable symbols of the Tensors module:
-export Tensor, ⊗, ↑, kpow, isclose, ishermitian, isunitary, ispermutation, format_complex
+export Tensor, ⊗, ↑, kpow, ident, isclose, ishermitian, isunitary, ispermutation, format_complex
 
 # Imports:
 using LinearAlgebra: I, adjoint
@@ -23,7 +23,7 @@ using Printf
 """
 	Tensor
 
-Tensor derives from AbstractArray or a Number.
+A Tensor derives from AbstractArray or a Number.
 """
 abstract type Tensor{T,N} <: AbstractArray{T,N} end
 
@@ -56,6 +56,10 @@ function kpow( T::AbstractArray, d::Int)
 	end
 	Td
 end
+
+"Kronecker power of a number n to the integer d."
+kpow( n::Number, d::Int) = n^d
+
 # Define ↑ (\uparrow) as infix operator for kpow:
 ↑ = kpow
 
@@ -67,6 +71,17 @@ Check if all elements of Tensor T are close to those of Tensor U within the give
 """
 function isclose( T::Union{AbstractArray,Number}, U::Union{AbstractArray,Number}, tol::Float64=1e-6)
 	all(abs.(T.-U) .< tol)
+end
+
+#-----------------------------------------------------------------------------------------
+"""
+	ident( d::Int=1)
+
+Identity matrix in 2^d dimensions (i.e., d-bit)
+"""
+function ident( d::Int=1)
+#	d==0 ? 1 : [1 0;0 1] ↑ d
+	[1 0;0 1] ↑ d
 end
 
 #-----------------------------------------------------------------------------------------
