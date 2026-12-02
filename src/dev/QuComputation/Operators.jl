@@ -14,7 +14,7 @@ export Operator, ∘, ishermitian, isunitary, projector, trace, nbits, ctrl, s_x
 		g_X, g_Y, g_Z, g_Id, g_Rx, g_Ry, g_Rz, g_Rk, g_S, g_T, g_U1, g_V, g_Yroot, g_H,
 		c_Not, c_Not0
 # Reexport States:
-export State, ket, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits, bits2str,
+export State, ket, bra, isket, isbra, qubit, phase, prob, proborder, nbits, bits2str, bits, index,
 		off, on, OFF, ON, basis, bitket, density
 # Reexport Tensors:
 export Tensor, ⊗, ↑, kpow, ident, isclose, ishermitian, isunitary, ispermutation, format_complex
@@ -220,8 +220,8 @@ end
 	ctrl( qbxClient, qbxServer, g_Op::Operator)
 
 Construct a controlled-gate c_Op in which a Client qubit-index qbxClient controls the gate
-g_Op at the Server qubit-index qbxServer. Note that this construction is location-independent:
-	ctrl( 1, 3, op) == ctrl( 2, 4, op)
+g_Op at the Server qubit-index qbxServer. Note that this construction is location-Dependent:
+	ctrl( 2, 4, op) == leftpad(1) ⊗ ctrl( 1, 3, op)
 """
 function ctrl( qbxClient::Int, qbxServer::Int, g_Op::Operator)
 	@assert( qbxClient ≠ qbxServer, "Client and server qubits cannot be equal")

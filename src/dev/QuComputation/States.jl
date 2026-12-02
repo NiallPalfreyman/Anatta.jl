@@ -9,7 +9,7 @@ Author: Niall Palfreyman, 30/10/2026
 module States
 
 # Externally callable symbols of the States module:
-export State, ket, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits, bits2str,
+export State, ket, bra, isket, isbra, qubit, phase, prob, proborder, nbits, bits2str, bits, index,
 		off, on, OFF, ON, basis, bitket, density
 # Reexport Tensors:
 export Tensor, ⊗, ↑, kpow, ident, isclose, ishermitian, isunitary, ispermutation, format_complex
@@ -50,13 +50,13 @@ end
 
 #-----------------------------------------------------------------------------------------
 """
-	AmplitudeIndex
+	BitIndex
 
-AmplitudeIndex is a logical vector for indexing the amplitudes of a qubit-based State; in
+BitIndex is a logical vector for indexing the amplitudes of a qubit-based State; in
 practice, it is either a BitVector or a Vector{Bool}. Either way, bitvec() converts it into
 a BitVector for internal indexing use.
 """
-AmplitudeIndex = AbstractVector{Bool}
+BitIndex = AbstractVector{Bool}
 
 #-----------------------------------------------------------------------------------------
 """
@@ -156,22 +156,19 @@ end
 
 #-----------------------------------------------------------------------------------------
 """
-	bitket( ax::AmplitudeIndex)
+	bitket( bx::BitIndex)
 
 Construct a bitket state that is true at the given bits.
 """
-function bitket( ax::AmplitudeIndex)
-	basis( length(ax), bits2dec(ax))
+function bitket( bx::BitIndex)
+	basis( length(bx), index(bx))
 end
 
 "Construct a bitket state that is true at the string bits '1'."
 bitket( sx::String) = bitket( bitvec(sx))
 
 "Construct a bitket state that is true at the given decimal value."
-bitket( ix::Int) = bitket(dec2bits(ix))
-
-"Construct a bitket state that is true at the given bit arguments."
-bitket( ax::Bool...) = bitket(ax)
+bitket( ix::Int) = bitket(bits(ix))
 
 #========================================================================================#
 # Module methods:
@@ -185,12 +182,12 @@ Base.lastindex(s::State) = length(s.amp)
 
 #-----------------------------------------------------------------------------------------
 """
-	getindex( s::State, ax::AmplitudeIndex)
+	getindex( s::State, bx::BitIndex)
 
 Return the amplitude for qubit indexed by bits.
 """
-function Base.getindex( s::State, ax::AmplitudeIndex)
-	s[bits2dec(ax)]
+function Base.getindex( s::State, bx::BitIndex)
+	s[index(bx)]
 end
 
 "Return the amplitude for qubit indexed by a String sx"
@@ -240,33 +237,22 @@ density( s::State) = isket(s) ? s*s' : s'*s
 
 #-----------------------------------------------------------------------------------------
 """
-	phase( s::State, ax::AmplitudeIndex)
+	phase( amplitude)
 
-Return the phase of the amplitude of the qubit indexed by bits.
+Return the phase of the given complex amplitude.
 """
-function phase( s::State, ax::AmplitudeIndex)
-	angle(s[ax])
+function phase( amplitude)
+	angle(amplitude)
 end
-
-phase( s::State, sx::String) = angle(s[sx])
-phase( s::State, idx::Int) = angle(s[idx])
-phase( s::State, ax::Bool...) = phase(s,collect(ax))
 
 #-----------------------------------------------------------------------------------------
 """
-	prob( s::State, ax::AmplitudeIndex)
+	prob( amplitude)
 
 Return probability for qubit indexed by bits.
 """
-function prob( s::State, ax::AmplitudeIndex)
-	abs2(s[ax])							# Calculate squared norm of ax-th amplitude
-end
-
-prob( s::State, sx::String) = prob(s,bitvec(sx))
-prob( s::State, ax::Bool...) = prob(s,collect(ax))
-
-function prob( s::State, i::Int)
-	abs2(s[i])							# Calculate squared norm of i=th amplitude
+function prob( amplitude)
+	abs2(amplitude)							# Calculate squared norm of amplitude
 end
 
 #-----------------------------------------------------------------------------------------
@@ -294,20 +280,12 @@ end
 
 #-----------------------------------------------------------------------------------------
 """
-	maxprob( stt::State)
+	proborder( s::State)
 
-Return tuple (bitindex,prob) of highest probability qubit in this State.
+Return amplitudes of s sorted in descending order of probability.
 """
-function maxprob( s::State)
-	mxbits, mxprob = [], 0.0
-	for bits in bitprod(nbits(s))
-		thisprob = prob(s,bits)
-		if thisprob > mxprob
-			mxbits, mxprob = bits, thisprob
-		end
-	end
-
-	(mxbits, mxprob)
+function proborder( s::State)
+	sortperm(s, dims=1, by=x->abs2(x), rev=true)
 end
 
 #-----------------------------------------------------------------------------------------
@@ -317,7 +295,7 @@ end
 Return a list of all binary numbers containing n bits in numerical order.
 """
 function bitprod(nbits::Int)
-    [dec2bits(i,nbits) for i in 1:1<<nbits]
+    [bits(i,nbits) for i in 1:1<<nbits]
 end
 
 #-----------------------------------------------------------------------------------------
@@ -394,43 +372,44 @@ const ON = on(1)
 # Helper methods:
 #-----------------------------------------------------------------------------------------
 """
-	bits2str( ax::AmplitudeIndex)
+	bits2str( bx::BitIndex)
 
 Format bit vector as string.
 """
-function bits2str( ax::AmplitudeIndex)
-	npad = round( Int, log10(2^length(ax)), RoundUp)
-	"|" * lpad(string(bits2dec(ax)), npad) * ":" * string([+s for s in ax]...) * ")>"
+function bits2str( bx::BitIndex)
+	npad = round( Int, log10(2^length(bx)), RoundUp)
+	"|" * lpad(string(index(bx)), npad) * ":" * string([+s for s in bx]...) * ")>"
 end
 
-bits2str(ax::Bool...) = bits2str(ax)
+bits2str(bx::Bool...) = bits2str(bx)
 
 #-----------------------------------------------------------------------------------------
 """
-	bits2dec( ax::AmplitudeIndex)
+	index( bx::BitIndex)
 
-Compute decimal representation of a AmplitudeIndex.
+Compute decimal representation of a BitIndex.
 """
-function bits2dec( ax::AmplitudeIndex)
-	ax = bitvec(ax)
-	1+sum( v * (1 << (length(ax)-i)) for (i,v) in enumerate(ax))
+function index( bx::BitIndex)
+	bx = bitvec(bx)
+	1+sum( v * (1 << (length(bx)-i)) for (i,v) in enumerate(bx))
 end
+index(sx::String) = index(bitvec(sx))
 
 #-----------------------------------------------------------------------------------------
 "bitvec: Create a BitVector from a String containing bit-values '1' or other"
 bitvec( sx::String)						= BitVector( [c=='1' for c in sx])
-bitvec( ax::AmplitudeIndex)				= BitVector( ax)
+bitvec( bx::BitIndex)					= BitVector( bx)
 bitvec( idx::AbstractVector{<:Integer})	= BitVector( idx .!= 0)
 
 #-----------------------------------------------------------------------------------------
 """
-	dec2bits( ndec::Int, nbits::Int)
+	bits( n::Int, nbits::Int=2)
 
-Compute a hi2lo nbit binary representation of the decimal value ndec.
+Compute a hi2lo binary representation of the decimal value n with at least nbits.
 """
-function dec2bits( ndec::Int, nbits::Int=2)
-	ndec -= 1
-	BitVector(digits(ndec, base=2, pad=max(nbits, ndigits(ndec, base=2))) |> reverse)
+function bits( n::Int, nbits::Int=2)
+	n -= 1
+	BitVector(digits(n, base=2, pad=max(nbits, ndigits(n, base=2))) |> reverse)
 end
 
 #-----------------------------------------------------------------------------------------

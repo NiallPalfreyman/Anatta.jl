@@ -14,7 +14,7 @@ module Queenie
 export Tensor, ⊗, ↑, kpow, ident, isclose, ishermitian, isunitary, ispermutation, format_complex
 
 # Reexport States:
-export State, ket, bra, isket, isbra, qubit, ampl, phase, prob, maxprob, nbits, bits2str,
+export State, ket, bra, isket, isbra, qubit, phase, prob, proborder, nbits, bits2str, bits, index,
 		off, on, OFF, ON, basis, bitket, density
 
 # Reexport Operators:
@@ -37,11 +37,13 @@ using .Operators
 
 Test an Operator on a bit-defined ket-State.
 """
-function optest( op:: Operator, bitstr::String)
-	argstt = bitket(bitstr)
-	argbits = bits2str(maxprob(argstt)[1])
-	imgbits = bits2str(maxprob(op(argstt))[1])
-	println( "Operator takes $argbits to the image $imgbits.")
+function optest( op:: Operator, bitstr::String, namps::Int=1)
+	nbits	= length(bitstr)
+	argstt	= bitket(bitstr)
+	argstr	= bits2str.(bits.(proborder(argstt)[1:namps], nbits))
+	imgstt	= op(argstt)
+	imgstr	= bits2str.(bits.(proborder(imgstt)[1:namps], nbits))
+	println( "Operator takes $argstr to the image $imgstr.")
 end
 
 end		# ... of module Queenie
