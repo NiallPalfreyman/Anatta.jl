@@ -237,22 +237,22 @@ density( s::State) = isket(s) ? s*s' : s'*s
 
 #-----------------------------------------------------------------------------------------
 """
-	phase( amplitude)
+	phase( amplitude, ndigits::Int=3)
 
 Return the phase of the given complex amplitude.
 """
-function phase( amplitude)
-	angle(amplitude)
+function phase( amplitude, ndigits::Int=3)
+	round(angle(amplitude), digits=ndigits)
 end
 
 #-----------------------------------------------------------------------------------------
 """
-	prob( amplitude)
+	prob( amplitude, ndigits::Int=3)
 
 Return probability for qubit indexed by bits.
 """
-function prob( amplitude)
-	abs2(amplitude)							# Calculate squared norm of amplitude
+function prob( amplitude, ndigits::Int=3)
+	round( abs2(amplitude), digits=ndigits)							# Calculate squared norm of amplitude
 end
 
 #-----------------------------------------------------------------------------------------

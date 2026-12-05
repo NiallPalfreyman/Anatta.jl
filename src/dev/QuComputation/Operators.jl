@@ -11,8 +11,8 @@ module Operators
 
 # Externally callable symbols of the Operators module:
 export Operator, ∘, ishermitian, isunitary, projector, trace, nbits, ctrl, s_x, s_y, s_z,
-		g_X, g_Y, g_Z, g_Id, g_Rx, g_Ry, g_Rz, g_Rk, g_S, g_T, g_U1, g_V, g_Yroot, g_H,
-		c_Not, c_Not0
+		g_Not, g_X, g_Y, g_Z, g_Id, g_Rx, g_Ry, g_Rz, g_Rk, g_S, g_T, g_U1, g_V, g_Yroot, g_H,
+		c_Not, c_Not0, cc_Not, g_Toffoli, g_Swap
 # Reexport States:
 export State, ket, bra, isket, isbra, qubit, phase, prob, proborder, nbits, bits2str, bits, index,
 		off, on, OFF, ON, basis, bitket, density
@@ -70,6 +70,8 @@ The d-qubit Pauli X-gate, corresponding to a classical NOT gate.
 function g_X( d::Int=1)
 	Operator([0 1;1 0], d)
 end
+"d-qubit Not gate: flips the |0> and |1> amplitudes of a State"
+g_Not = g_X
 
 "Single-qubit Pauli spin-operator σ_x"
 const s_x = g_X()
@@ -248,9 +250,10 @@ function ctrl( qbxClient::Int, qbxServer::Int, g_Op::Operator)
 
 	# ... then build the Operator
 	c_op = Operator(c_matrix)
-	if left_pad > 0
-		c_op = g_Id(left_pad) ⊗ c_op
-	end
+#	Right-shift code currently not required
+#	if left_pad > 0
+#		c_op = g_Id(left_pad) ⊗ c_op
+#	end
 
 	c_op
 end
@@ -267,18 +270,51 @@ end
 
 #-----------------------------------------------------------------------------------------
 """
-	c_Not0( qbxClient::Int, qbxServer)
+	c_Not0( qbxClient::Int=1, qbxServer::Int=2)
 
-0-Controlled-NOT gate: If Not client-qubit Then Not server-qubit.
+|0>-Controlled-NOT gate: If Not client-qubit Then Not server-qubit.
 """
 function c_Not0( qbxClient::Int=1, qbxServer::Int=2)
-	if qbxServer > qbxServer
-		x2 = s_X ⊗ g_Id(qbxServer-qbxClient)
+	if qbxServer > qbxClient
+		x2 = s_x ⊗ g_Id(qbxServer-qbxClient)		# Construct Not-Client on 1st qubit
 	else
-		x2 = g_Id(qbxClient-qbxServer) ⊗ s_x
+		x2 = g_Id(qbxClient-qbxServer) ⊗ s_x		# Construct not-Client on last qubit
 	end
 
-	x2 ⊗ c_Not( qbxClient, qbxServer) ⊗ x2
+	x2 ∘ c_Not( qbxClient, qbxServer) ∘ x2			# Negate client, perform c_Not, negate again
+end
+
+#-----------------------------------------------------------------------------------------
+"""
+	cc_Not( qbxClient::Int=1, qbxServer::Int=2)
+
+Controlled-Controlled-NOT gate: If client1-qubit AND client2-qubit Then Not server-qubit.
+"""
+function cc_Not( qbxClient1::Int=1, qbxClient2::Int=2, qbxServer::Int=3)
+	@assert( qbxClient1 ≠ qbxClient2 && qbxClient1 ≠ qbxServer && qbxClient2 ≠ qbxServer,
+		"All three qubit-indices must be distinct"
+	)
+
+	# Build the cc_Not gate as a composition of 2 controlled gates:
+	cnot = c_Not( qbxClient2, qbxServer)		# If client2, flip server.
+	ctrl( qbxClient1, qbxClient2, cnot)			# If client1, apply cnot to client2 and server.
+end
+"Toffoli gate: Controlled-Controlled-NOT gate: If client1-qubit AND client2-qubit Then Not server-qubit."
+g_Toffoli = cc_Not
+
+#-----------------------------------------------------------------------------------------
+"""
+	g_Swap( qbxPartner1::Int=1, qbxPartner2::Int=2)
+
+Swap gate: Swap the amplitudes of two partner qubits: Implemented as a composition of three
+controlled-NOT gates.
+"""
+function g_Swap( qbxPartner1::Int=1, qbxPartner2::Int=2)
+	@assert( qbxPartner1 ≠ qbxPartner2, "Both partner qubit-indices must be distinct")
+
+	# Build the g_Swap gate as a composition of three sequential c_Not gates:
+	c_Not( qbxPartner2, qbxPartner1) ∘
+		c_Not( qbxPartner1, qbxPartner2) ∘ c_Not( qbxPartner2, qbxPartner1)
 end
 
 #========================================================================================#
