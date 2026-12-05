@@ -8,9 +8,9 @@ Author: Niall Palfreyman (July 2023)
 """
 module EnactionWorld
 
-include( "../../Tools/AgentTools.jl")
+include( "../../Development/Generative/AgentTools.jl")
 
-using Agents, GLMakie, InteractiveDynamics, Random, .AgentTools
+using Agents, GLMakie, Random, .AgentTools
 
 #-----------------------------------------------------------------------------------------
 # Module constants:
@@ -34,7 +34,7 @@ const TRAINING_STRENGTH		= 00			# Strength factor of training patterns
 
 A Enactor moves with a certain speed, and secretes the chemical activator.
 """
-@agent Enactor ContinuousAgent{2} begin
+@agent struct Enactor(ContinuousAgent{2,Float64})
 	speed::Float64					# Enactor's current speed
 end
 
@@ -74,12 +74,18 @@ i_evap_rate = 0.03,
 		:epoch			=> 0,
 	)
 
-	enworld = ABM( Enactor, ContinuousSpace(extent,spacing=1.0); properties)
-
+    enworld = StandardABM(
+        Enactor,
+        ContinuousSpace(extent);
+        agent_step!,
+        model_step!,
+        properties
+    )
 	for _ in 1:POP_DENSITY*prod(extent)
 		# Baby emilies have maximum (unit) speed in a random direction:
-		θ = 2π * rand()
-		add_agent!( Enactor, enworld, (cos(θ),sin(θ)), 1.0)
+        vel = (x->[cos(x),sin(x)])(2π*rand())
+        speed = 1.0
+		add_agent!( enworld; vel, speed)
 	end
 
 	enworld
@@ -208,12 +214,11 @@ end
 
 #-----------------------------------------------------------------------------------------
 """
-	run()
+	demo()
 
 Create and run a playground with a complete EnactionWorld full of Emily Enactor babies.
 """
-function run()
-	enworld = enaction_world()
+function demo()
 	params = Dict(
 		:a_diff_rate => 0:0.001:0.05,
 		:i_diff_rate => 0:0.01:1,
@@ -229,16 +234,14 @@ function run()
 		spu = 1:20,
 	)
 
-	playground, abmobs = abmplayground( enworld, enaction_world;
-		agent_step!, model_step!, params, plotkwargs...
-	)
+    playground, abmobs = abmplayground( enaction_world; params, plotkwargs...)
 
 	# Display inhibitor heatmap on right-hand side:
 	inhibitor = @lift($(abmobs.model).inhibitor)
 	ax_heatmap, _ = heatmap(playground[1,2], inhibitor; colormap=:magma)
 	ax_heatmap.aspect = AxisAspect(1)
 
-	playground
+	display(playground)
 end
 
 end
