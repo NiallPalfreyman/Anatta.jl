@@ -9,18 +9,18 @@
         Hi! Welcome to Anatta Lab 113: Implementing Replication and Selection
 
         You should be aware that this and the next three labs are accompanied by a script located
-        in your Scripts subfolder. The script for this lab is Script013.pdf. As you work throughout
-        lab 013, you may find it helpful to refer to that script for help in understanding.
+        in your Scripts subfolder. The script for this lab is Script113.pdf. As you work throughout
+        lab 113, you may find it helpful to refer to that script for help in understanding.
 
         In this laboratory we really get started with the biological content of this course. We are
         now also preparing for the final assessed project of the course, so it is Very Important
-        that you prepare yourself properly for each of the labs 013-016 by first looking briefly
+        that you prepare yourself properly for each of the labs 113-116 by first looking briefly
         through the accompanying script in your Scripts subfolder.
 
-        Please now skim quickly through the topices covered in Script013.pdf in your Scripts
+        Please now skim quickly through the topices covered in Script113.pdf in your Scripts
         subfolder BEFORE proceeding further with this lab...
         """,
-        "Skimming the contents of Script013.pdf should not take longer than 15 minutes",
+        "Skimming the contents of Script113.pdf should not take longer than 15 minutes",
         x -> true
     ),
     Activity(
