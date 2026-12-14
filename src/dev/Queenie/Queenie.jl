@@ -11,16 +11,20 @@ Author: Niall Palfreyman, 11/11/2026
 module Queenie
 
 # Reexport Tensors:
-export Tensor, ⊗, ↑, kpow, ident, isclose, ishermitian, isunitary, ispermutation, format_complex
+export	Tensor, ⊗, ↑, kpow, ident, isclose, format_complex, pretty_tensor,
+		ishermitian, isunitary, ispermutation
 
 # Reexport States:
-export State, ket, bra, isket, isbra, qubit, phase, prob, proborder, nbits, bits2str, bits, index,
-		off, on, OFF, ON, basis, bitket, density
+export	State, ket, bra, qubit, basis, bitket, isket, isbra,
+		off, on, OFF, ON,
+		nbits, prob, phase, proborder, bits, amps,
+		bix2str, index, tuple2view
 
 # Reexport Operators:
-export Operator, ∘, ishermitian, isunitary, projector, trace, nbits, ctrl, s_x, s_y, s_z,
-		g_Not, g_X, g_Y, g_Z, g_Id, g_Rx, g_Ry, g_Rz, g_Rk, g_S, g_T, g_U1, g_V, g_Yroot, g_H,
-		c_Not, c_Not0, cc_Not, g_Toffoli, g_Swap
+export	Operator,
+		nbits, trace,
+		g_Id, g_X, g_Y, g_Z, s_x, s_y, s_z, g_H,
+		g_Rx, g_Ry, g_Rz
 
 # Export Queenie operations:
 export optest
@@ -54,6 +58,19 @@ end
 "Test an Operator on a bit-defined ket-State."
 function optest( op:: Operator, bitstr::String, namps::Int=1)
 	optest( op, bitket(bitstr), namps)
+end
+
+"Demonstrate the effects of rotation between axis orientations."
+function explore_bases()
+	psi = ON
+	println( "Initial state: $psi")
+
+	op = g_H()
+	psi = op(psi)
+	println( "Result after applying Hadamard gate:")
+	show( psi)
+
+	
 end
 
 "Demonstrate how to apply an Operator to a bit-defined ket-State."

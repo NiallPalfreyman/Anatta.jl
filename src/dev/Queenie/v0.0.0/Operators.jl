@@ -349,6 +349,16 @@ function Base.:*( op::Operator, s::State)
 end
 
 #-----------------------------------------------------------------------------------------
+"Product of a scalar with an Operator is itself an Operator."
+Base.:*( z::Number, op::Operator) = Operator( z * op.matrix)
+
+"Sum of two Operators is itself an Operator."
+Base.:+( op1::Operator, op2::Operator) = Operator( op1.matrix + op2.matrix)
+
+"Difference of two Operators is itself an Operator."
+Base.:-( op1::Operator, op2::Operator) = Operator( op1.matrix - op2.matrix)
+
+#-----------------------------------------------------------------------------------------
 """
 	op::Operator( s::State, qbx::Int=1)
 
@@ -456,8 +466,9 @@ function rotation( ax::Vector, θ::Real)
 	@assert( length(ax)==3 && all(isa.(ax,Real)) && isclose(sum(abs2.(ax)),1),
 		"Rotation axis must be a real, 3-dimensional unit vector"
 	)
-	Operator( cos(θ/2)*g_Id() - im*sin(θ/2) * ax' * [X,Y,Z])
+	Operator( cos(θ/2)*g_Id() - im*sin(θ/2) * ax' * [s_x,s_y,s_z])
 end
+
 #-----------------------------------------------------------------------------------------
 """
 	trace( op::Operator)
@@ -511,13 +522,15 @@ end
 Demonstrate how to create, compose and display Operators.
 """
 function demo()
-	op1 = paulix()
-	op2 = pauliy()
-	print("op1 = "); display( op1)
-	print("op2 = "); display( op2)
-
-	print( "op1(op2) = op2 * op1 = ")
-	display( op1(op2))
+	psi = ON
+	println( "Initial state: $psi")
+	psi = rotation([1,0,0], π/2) * psi
+	println( "After rotation: $psi")
+	psi = rotation([0,1,0], π/2) * psi
+	println( "After rotation: $psi")
+	psi = rotation([0,0,1], π/2) * psi
+	println( "After rotation: $psi")
+	
 end
 
 end		# ... of module Operators
