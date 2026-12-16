@@ -464,7 +464,7 @@ function test()
 	@assert isapprox( mixed[1,2], 0)
 	@assert isapprox( tr(mixed.matrix), 1)
 
-	println( "States.demo(): all checks passed")
+	println( "States.test(): all checks passed")
 	true
 end
 
