@@ -212,13 +212,28 @@ Base.kron(a::Operator, b::PlacedStep) =
 	GateParallel(vcat(_branches(a), _branches(b)))
 
 #------------------------------------------------------------------------------
-# apply! is the core method of our algorithm. It implements a direct state-vector gate
-# application engine using the tensor-product structure of the computational basis.
+"""
+	apply!( ψ::State, op::Operator, targets)
+
+Apply an Operator to selected qubits of ψ, modifying ψ in place.
+"""
+function apply!( ψ::State, op::Operator, targets::AbstractVector{<:Integer})
+	isket(ψ) ||
+		throw(ArgumentError("Gate application requires a ket"))
+
+	_apply_local!( amps(ψ), op.matrix, targets, nbits(ψ))
+
+	ψ
+end
+
+#------------------------------------------------------------------------------
+# _apply_local! is the core method of our algorithm. It implements a direct state-vector
+# gate application engine using the tensor-product structure of the computational basis.
 #------------------------------------------------------------------------------
 """
-	apply!( ψ::State, op::Operator, targets::AbstractVector{<:Integer})
+	_apply_local!(amplitudes, G, targets, nqubits)
 
-Apply op to the specified target qubits of ψ, modifying ψ in place.
+Apply a local gate matrix G to an n-qubit amplitude vector in place.
 
 Qubits are numbered from 1, with qubit 1 the most significant bit.
 Target order is significant: for CNOT, [2,5] means control 2, target 5.
@@ -226,18 +241,24 @@ Target order is significant: for CNOT, [2,5] means control 2, target 5.
 The algorithm applies the small local gate matrix to globally independent groups
 of amplitudes without constructing a full-register, highly sparse operator matrix.
 """
-function apply!( ψ::State, op::Operator, targets::AbstractVector{<:Integer})
-	# 1. Validate the State and target qubits.
-	isket(ψ) || throw(ArgumentError("Gate application requires a ket"))
-
-	nqubits = nbits(ψ)								# Total number of qubits in State ψ
+function _apply_local!(
+	amplitudes::AbstractVector{ComplexF64},
+	G::AbstractMatrix{ComplexF64},
+	targets::AbstractVector{<:Integer},
+	nqubits::Int
+)
 	targetqubits = Int.(targets)					# Save the target order: it determines the
 	ntargets = length(targetqubits)                	# number of bits in the local Gate op.
 
-	ntargets == nbits(op) ||
-		throw(DimensionMismatch("Operator width and targets differ"))
+   size(G) == (1 << ntargets, 1 << ntargets) ||
+		throw(DimensionMismatch("Gate dimensions and targets differ"))
+
+	length(amplitudes) == (1 << nqubits) ||
+		throw(DimensionMismatch("Incorrect amplitude-vector length"))
+
 	all(q -> 1 <= q <= nqubits, targetqubits) ||
 		throw(BoundsError(1:nqubits, targetqubits))
+
 	length(unique(targetqubits)) == ntargets ||
 		throw(ArgumentError("Target qubits must be distinct"))
 
@@ -247,8 +268,8 @@ function apply!( ψ::State, op::Operator, targets::AbstractVector{<:Integer})
 	targetmasks = [1 << (nqubits-q) for q in targetqubits]		# Fold all masks into a single
 	combinedmask = foldl(|, targetmasks; init=0)				# mask: 01000 | 00001 = 01001
 
-	# 3. Precompute offsets for all 2^k target-bit configurations. The amplitudes targeted by
-	# such configuration form a Block. The first target is the MSB of each configuration.
+	# 3. Precompute local-to-global offsets for all 2^k target-bit configurations. Aamplitudes
+	# targeted by such configuration form a Block. First target is the MSB of each configuration.
 	blocksize = 1 << ntargets
 	offsets = Vector{Int}(undef, blocksize)
 
@@ -266,7 +287,6 @@ function apply!( ψ::State, op::Operator, targets::AbstractVector{<:Integer})
 	# 4. Allocate working vectors and access the State's amplitudes.
 	inputblock = Vector{ComplexF64}(undef, blocksize)
 	outputblock = similar(inputblock)
-	amplitudes = amps(ψ)
 
 	# 5. Process each independent group of amplitudes. A group base has all (local) target
 	# bits zero. Binary indices are 0-based internally; add 1 when indexing Julia arrays.
@@ -278,7 +298,7 @@ function apply!( ψ::State, op::Operator, targets::AbstractVector{<:Integer})
 			inputblock[i] = amplitudes[groupbase + offsets[i] + 1]
 		end
 
-		mul!(outputblock, op.matrix, inputblock)		# Apply the 2^k × 2^k local matrix.
+		mul!(outputblock, G, inputblock)		# Apply the 2^k × 2^k local matrix.
 
 		for i in 1:blocksize
 			# Write transformed amplitude directly back into the i-th amplitude of ψ:
@@ -286,7 +306,7 @@ function apply!( ψ::State, op::Operator, targets::AbstractVector{<:Integer})
 		end
 	end
 
-	ψ
+	amplitudes
 end
 
 #------------------------------------------------------------------------------
@@ -348,6 +368,134 @@ end
 """Apply a circuit or parallel group without changing the original ket."""
 function (c::Union{GateSequence,GateParallel})(ψ::State)
 	result = State(ψ.amp)
+	apply!(result, c)
+end
+
+#------------------------------------------------------------------------------
+# Applying Operators to DensityStates
+#------------------------------------------------------------------------------
+"""
+	apply!( ρ::DensityState, op::Operator, targets)
+
+Apply a local unitary operator to a DensityState in place.
+
+Implements ρ → UρU† without building U as a full-register structure.
+"""
+function apply!( ρ::DensityState, op::Operator, targets::AbstractVector{<:Integer}
+)
+	isunitary(op) ||
+		throw(ArgumentError(
+			"DensityState evolution requires a unitary operator"
+		))
+
+	nqubits = nbits(ρ)
+	targetqubits = Int.(targets)
+
+	# Validate placement before modifying the density matrix.
+	length(targetqubits) == nbits(op) ||
+		throw(DimensionMismatch("Operator width and targets differ"))
+
+	all(q -> 1 <= q <= nqubits, targetqubits) ||
+		throw(BoundsError(1:nqubits, targetqubits))
+
+	length(unique(targetqubits)) == length(targetqubits) ||
+		throw(ArgumentError("Target qubits must be distinct"))
+
+	M = ρ.matrix
+
+	# Left multiplication: ρ₁ = Uρ.
+	for col in axes( M, 2)
+		_apply_local!( view(M, :, col), op.matrix, targetqubits, nqubits)
+	end
+
+	# Right multiplication: ρ₂ = ρ₁U†.
+	conjugate_gate = conj.(op.matrix)
+
+	for row in axes( M, 1)
+		_apply_local!( view(M, row, :), conjugate_gate, targetqubits, nqubits)
+	end
+
+	ρ
+end
+
+#------------------------------------------------------------------------------
+function apply!( ρ::DensityState, ga::GateApplication)
+	apply!(ρ, ga.op, ga.targets)
+end
+
+#------------------------------------------------------------------------------
+"""
+	apply!(ρ::DensityState, gs::GateSequence)
+
+Apply a sequential circuit to a DensityState in place.
+"""
+function apply!(ρ::DensityState, gs::GateSequence)
+	for step in gs.steps
+		apply!(ρ, step)
+	end
+
+	ρ
+end
+
+#------------------------------------------------------------------------------
+"""
+	apply!(ρ::DensityState, gp::GateParallel)
+
+Apply independent parallel branches to a DensityState in place.
+"""
+function apply!(ρ::DensityState, gp::GateParallel)
+	for branch in gp.branches
+		apply!(ρ, branch)
+	end
+
+	ρ
+end
+
+#------------------------------------------------------------------------------
+"""
+	(ga::GateApplication)( ρ::DensityState)
+
+Apply a placed gate to a DensityState, returning a new state.
+"""
+function ( ga::GateApplication)(ρ::DensityState)
+	result = deepcopy(ρ)
+	apply!(result, ga.op, ga.targets)
+end
+
+#------------------------------------------------------------------------------
+"""
+	(op::Operator)( ρ::DensityState, q::Int=1)
+
+Apply a unitary Operator to a DensityState, returning a new state.
+"""
+function (op::Operator)( ρ::DensityState, q::Int=1)
+	width = nbits(op)
+
+	1 <= q && q+width-1 <= nbits(ρ) ||
+		throw(BoundsError(1:nbits(ρ), q:(q+width-1)))
+
+	result = deepcopy(ρ)
+	apply!(result, op, collect(q:q+width-1))
+end
+
+#------------------------------------------------------------------------------
+"""
+	(op::Operator)( ρ::DensityState, targets)
+
+Apply a unitary Operator to specified qubits of a DensityState.
+"""
+function (op::Operator)( ρ::DensityState, targets::AbstractVector{<:Integer})
+	result = deepcopy(ρ)
+	apply!(result, op, targets)
+end
+
+#------------------------------------------------------------------------------
+"""
+Apply a sequential or parallel circuit to a DensityState, returning a new DensityState.
+"""
+function (c::Union{GateSequence,GateParallel})(ρ::DensityState)
+	result = deepcopy(ρ)
+
 	apply!(result, c)
 end
 
@@ -498,62 +646,336 @@ end
 """
 	demo()
 
-Demonstrate assorted aspects of Operators.jl.
+Demonstrate pure-state and mixed-state evolution using Queenie's
+local gates, sequential circuits and parallel circuits.
 """
 function demo()
-	a = g_H()(1); b = g_X()(3); c = c_Not(1,3)
+	println("Queenie: Pure and Mixed Quantum-State Evolution")
+	println("================================================")
+	println()
 
-	circuit = (a ⊗ b) ▷ c
-	println("Circuit: ", circuit)
-	println("First stage: ", circuit.steps[1])
-	display(circuit(bitket("000")))
-	display(matrix(circuit,3))
+	#------------------------------------------------------------------
+	# 1. Prepare a pure state
+	#------------------------------------------------------------------
+	println("1. Preparing a pure three-qubit state")
+	println()
+
+	ψ = bitket("000")
+
+	println("Initial state |ψ⟩ = |000⟩:")
+	display(ψ)
+
+	#------------------------------------------------------------------
+	# 2. Construct a circuit
+	#------------------------------------------------------------------
+	println()
+	println("2. Constructing a quantum circuit")
+	println()
+
+	circuit =
+		(g_H()(1) ⊗ g_X()(3)) ▷
+		c_Not(1,3) ▷
+		g_Ry(π/4)(2)
+
+	println("The circuit first applies H and X in parallel,")
+	println("then CNOT, followed by a rotation of qubit 2.")
+	println()
+
+	println("Circuit representation:")
+	display(circuit)
+
+	#------------------------------------------------------------------
+	# 3. Apply the circuit to a pure State
+	#------------------------------------------------------------------
+	println()
+	println("3. Pure-state evolution")
+	println()
+
+	ψ1 = circuit(ψ)
+
+	println("Resulting pure state:")
+	display(ψ1)
+
+	println("Norm preserved? ", isnormalised(ψ1))
+
+	#------------------------------------------------------------------
+	# 4. Represent the same state as a DensityState
+	#------------------------------------------------------------------
+	println()
+	println("4. Density-matrix representation")
+	println()
+
+	ρ = DensityState(ψ)
+
+	println("Initial density matrix:")
+	display(ρ)
+
+	ρ1 = circuit(ρ)
+
+	println("Density matrix after the same circuit:")
+	display(ρ1)
+
+	println("Trace: ", tr(ρ1.matrix))
+	println("Purity: ", purity(ρ1))
+
+	#------------------------------------------------------------------
+	# 5. Compare the two simulation methods
+	#------------------------------------------------------------------
+	println()
+	println("5. Comparing pure-state and density-state evolution")
+	println()
+
+	equivalent = isapprox(
+		ρ1.matrix,
+		DensityState(ψ1).matrix;
+		atol=1e-10
+	)
+
+	println("Do both methods describe the same final state? ", equivalent)
+
+	#------------------------------------------------------------------
+	# 6. Construct a mixed state
+	#------------------------------------------------------------------
+	println()
+	println("6. A statistical mixture")
+	println()
+
+	ρmixed = mixture([OFF,ON], [0.3,0.7])
+
+	println("Mixture: 30% |0⟩ and 70% |1⟩")
+	display(ρmixed)
+
+	println("Initial purity: ", purity(ρmixed))
+
+	#------------------------------------------------------------------
+	# 7. Evolve the mixed state
+	#------------------------------------------------------------------
+	println()
+	println("7. Applying a Hadamard gate to the mixture")
+	println()
+
+	ρmixed1 = g_H()(ρmixed)
+
+	display(ρmixed1)
+
+	println("Final purity: ", purity(ρmixed1))
+	println("Trace: ", tr(ρmixed1.matrix))
+
+	println()
+	println("Unitary evolution preserves purity, even for mixed states.")
+
+	#------------------------------------------------------------------
+	# 8. Compare with a coherent superposition
+	#------------------------------------------------------------------
+	println()
+	println("8. Coherent superposition versus statistical mixture")
+	println()
+
+	ψsuper = normalise(OFF + ON)
+	ρsuper = DensityState(ψsuper)
+
+	ρequal = mixture([OFF,ON], [0.5,0.5])
+
+	println("Coherent superposition:")
+	display(ρsuper)
+
+	println("Purity: ", purity(ρsuper))
+
+	println()
+	println("Equal statistical mixture:")
+	display(ρequal)
+
+	println("Purity: ", purity(ρequal))
+
+	println()
+	println("The two states have identical computational-basis")
+	println("measurement probabilities, but different coherences.")
+	println()
+
+	println("Demonstration complete.")
+end
+
+"""
+	demo2()
+
+Demonstrate pure and mixed quantum-state evolution,
+including sequential and parallel gates, coherence and purity.
+"""
+function demo2()
+	println("QUEENIE: Pure and Mixed Quantum States\n")
+
+	# 1. Prepare a pure state and construct a circuit.
+	ψ = bitket("000")
+	circuit = (g_H()(1) ⊗ g_X()(3)) ▷
+			  c_Not(1,3) ▷ g_Ry(π/4)(2)
+
+	println("Initial pure state:")
+	display(ψ)
+	println("\nCircuit:")
+	display(circuit)
+
+	# 2. Evolve the pure state.
+	ψ1 = circuit(ψ)
+	println("\nEvolved pure state:")
+	display(ψ1)
+	println("Normalised? ", isnormalised(ψ1))
+
+	# 3. Evolve its density-matrix representation.
+	ρ = DensityState(ψ)
+	ρ1 = circuit(ρ)
+
+	println("\nEvolved density matrix:")
+	display(ρ1)
+	println("Trace = ", real(tr(ρ1.matrix)),
+			", purity = ", purity(ρ1))
+
+	# 4. Verify that both representations agree.
+	println("\nEquivalent representations? ",
+		isapprox(ρ1.matrix, DensityState(ψ1).matrix; atol=1e-10))
+
+	# 5. Construct a statistical mixture.
+	ρmixed = mixture([OFF,ON], [0.3,0.7])
+
+	println("\nStatistical mixture (30% OFF, 70% ON):")
+	display(ρmixed)
+	println("Purity = ", purity(ρmixed))
+
+	# 6. Show that unitary evolution preserves purity.
+	ρmixed1 = g_H()(ρmixed)
+
+	println("\nMixture after Hadamard:")
+	display(ρmixed1)
+	println("Purity = ", purity(ρmixed1))
+
+	# 7. Compare coherence and statistical mixing.
+	ρpure = DensityState(normalise(OFF + ON))
+	ρequal = mixture([OFF,ON], [0.5,0.5])
+
+	println("\nCoherent superposition:")
+	display(ρpure)
+	println("Purity = ", purity(ρpure))
+
+	println("\nEqual statistical mixture:")
+	display(ρequal)
+	println("Purity = ", purity(ρequal))
+
+	println("\nEqual measurement probabilities, different coherences.")
+end
+
+#------------------------------------------------------------------------------
+"""
+	spin_demo()
+
+Demonstrate how the three Pauli matrices generate spatial rotations.
+"""
+function spin_demo()
+	bloch(ψ) = [
+		real(amps(ψ)' * σ.matrix * amps(ψ))
+		for σ in (s_x, s_y, s_z)
+	]
+
+	ψz = OFF                    # Initial Bloch vector (0,0,1)
+	ψx = normalise(OFF + ON)    # Initial Bloch vector (1,0,0)
+
+	for (axis, σ, gate, ψ) in (
+		("X", s_x, g_Rx, ψz),
+		("Y", s_y, g_Ry, ψz),
+		("Z", s_z, g_Rz, ψx)
+	)
+		println("\nPauli $axis generates rotations about the $axis-axis:")
+		display(σ)
+
+		println("Initial Bloch vector: ", round.(bloch(ψ); digits=3))
+
+		for (angle, θ) in ((90, π/2), (180, π))
+			rotated = gate(θ)(ψ)
+			println( rpad("  $(angle)°:", 9), round.(bloch(rotated); digits=3))
+		end
+	end
 end
 
 #------------------------------------------------------------------------------
 """
 	test()
 
-Test gates, composition, disjointness, grouping, and dense matrix representation.
+Test local gates, arbitrary placement, sequential and parallel circuits,
+matrix representations, projectors, and DensityState evolution.
 """
 function test()
-	@assert isclose(g_X()(off(3),1),bitket("100"))
-	@assert isclose(g_X()(off(3),2),bitket("010"))
-	@assert isclose(g_X()(off(3),3),bitket("001"))
-	@assert isclose(g_Swap()(bitket("100"),1),bitket("010"))
-	@assert isclose(g_Swap()(bitket("001"),2),bitket("010"))
-	@assert isclose(g_Swap(1,4)(bitket("1010")),bitket("0011"))
-	@assert isclose(c_Not(1,3)(bitket("100")),bitket("101"))
-	@assert isclose(c_Not(3,1)(bitket("001")),bitket("101"))
-	@assert isclose(c_Not0(1,3)(bitket("000")),bitket("001"))
-	@assert isclose(cc_Not(1,2,3)(bitket("110")),bitket("111"))
+	#------------------------------------------------------------------
+	# Pure-state gate application
+	#------------------------------------------------------------------
+	@assert isclose(g_X()(off(3),1), bitket("100"))
+	@assert isclose(g_X()(off(3),2), bitket("010"))
+	@assert isclose(g_X()(off(3),3), bitket("001"))
+
+	@assert isclose(g_Swap()(bitket("100"),1), bitket("010"))
+	@assert isclose(g_Swap()(bitket("001"),2), bitket("010"))
+	@assert isclose(g_Swap(1,4)(bitket("1010")), bitket("0011"))
+
+	@assert isclose(c_Not(1,3)(bitket("100")), bitket("101"))
+	@assert isclose(c_Not(3,1)(bitket("001")), bitket("101"))
+	@assert isclose(c_Not(1,3)(bitket("000")), bitket("000"))
+	@assert isclose(c_Not0(1,3)(bitket("000")), bitket("001"))
+	@assert isclose(cc_Not(1,2,3)(bitket("110")), bitket("111"))
 
 	ψ = ket([1,2,3,4,5,6,7,8])
-	@assert isclose(g_H()(g_H()(ψ,2),2),ψ)
-	@assert isclose(c_Not(1,3)(c_Not(1,3)(ψ)),ψ)
 
-	a=g_H(); b=g_X(); c=c_Not(1,3)
-	ψ0=bitket("000")
-	@assert isclose((a ▷ b ▷ c)(ψ0),c(b(a(ψ0))))
-	@assert isclose((a ∘ b)(OFF),a(b(OFF)))
-	@assert isclose((a ▷ b)(OFF),b(a(OFF)))
-	@assert isclose(((a ▷ b) ▷ c)(ψ0),c(b(a(ψ0))))
+	@assert isclose(g_H()(g_H()(ψ,2),2), ψ)
+	@assert isclose(c_Not(1,3)(c_Not(1,3)(ψ)), ψ)
+	@assert isclose(g_Swap(1,3)(g_Swap(1,3)(ψ)), ψ)
+	@assert isapprox(
+		sum(abs2, amps(g_H()(normalise(ψ),2))),
+		1; atol=1e-10
+	)
+
+	#------------------------------------------------------------------
+	# Composition and matrix representations
+	#------------------------------------------------------------------
+	a = g_H()
+	b = g_X()
+	c = c_Not(1,3)
+
+	ψ0 = bitket("000")
+
+	@assert isclose((a ▷ b ▷ c)(ψ0), c(b(a(ψ0))))
+	@assert isclose((a ∘ b)(OFF), a(b(OFF)))
+	@assert isclose((a ▷ b)(OFF), b(a(OFF)))
+	@assert isclose(((a ▷ b) ▷ c)(ψ0), c(b(a(ψ0))))
+
 	@assert matrix(a) == a.matrix
-	@assert isclose(matrix(GateSequence(AbstractCircuitStep[]),2),
-					Operator(Matrix{ComplexF64}(I,4,4)))
+	@assert isapprox(
+		matrix(GateSequence(AbstractCircuitStep[]),2).matrix,
+		Matrix{ComplexF64}(I,4,4);
+		atol=1e-10
+	)
 
+	#------------------------------------------------------------------
+	# Parallel circuits
+	#------------------------------------------------------------------
 	p = g_H()(1) ⊗ g_X()(3)
+
 	@assert p isa GateParallel
-	@assert length(p.branches)==2
-	@assert isclose(p(ψ0),g_X()(3)(g_H()(1)(ψ0)))
-	@assert isclose((g_H() ⊗ g_X())(bitket("00")),
-					g_X()(2)(g_H()(1)(bitket("00"))))
-	@assert isclose(matrix(p,3)(ψ0),p(ψ0))
-	@assert isclose((p ▷ c)(ψ0),c(p(ψ0)))
+	@assert length(p.branches) == 2
+	@assert isclose(p(ψ0), g_X()(3)(g_H()(1)(ψ0)))
+	@assert isclose(
+		(g_H() ⊗ g_X())(bitket("00")),
+		g_X()(2)(g_H()(1)(bitket("00")))
+	)
+
+	@assert isclose(matrix(p,3)(ψ0), p(ψ0))
+	@assert isclose((p ▷ c)(ψ0), c(p(ψ0)))
 	@assert (p ▷ c).steps[1] isa GateParallel
 	@assert (g_H()(1) ⊗ g_X()(3) ⊗ g_Z()(2)) isa GateParallel
-	independent = (g_H()(1) ▷ g_Z()(1)) ⊗ (g_X()(3) ▷ g_H()(3))
-	serial = g_X()(3) ▷ g_H()(3) ▷ g_H()(1) ▷ g_Z()(1)
+
+	independent =
+		(g_H()(1) ▷ g_Z()(1)) ⊗
+		(g_X()(3) ▷ g_H()(3))
+
+	serial =
+		g_X()(3) ▷ g_H()(3) ▷
+		g_H()(1) ▷ g_Z()(1)
+
 	@assert isclose(independent(ψ0), serial(ψ0))
 
 	overlap_rejected = false
@@ -565,8 +987,123 @@ function test()
 	end
 	@assert overlap_rejected
 
+	#------------------------------------------------------------------
+	# Projectors
+	#------------------------------------------------------------------
 	P = projector(OFF)
-	@assert ishermitian(P) && isclose(P*P,P)
+
+	@assert ishermitian(P)
+	@assert isclose(P*P, P)
+	@assert isapprox(trace(P), 1; atol=1e-10)
+
+	#------------------------------------------------------------------
+	# DensityState: consistency with pure-state evolution
+	#------------------------------------------------------------------
+	ψ = normalise(ket([1,2,3,4,5,6,7,8]))
+	ρ = DensityState(ψ)
+
+	for gate in (
+		g_H()(2),
+		g_Y()(3),
+		g_Rz(π/3)(1),
+		c_Not(1,3),
+		g_Swap(1,3)
+	)
+		ψ1 = gate(ψ)
+		ρ1 = gate(ρ)
+
+		@assert isapprox(
+			ρ1.matrix,
+			DensityState(ψ1).matrix;
+			atol=1e-10
+		)
+	end
+
+	#------------------------------------------------------------------
+	# DensityState: trace and purity preservation
+	#------------------------------------------------------------------
+	ρ = mixture([OFF,ON], [0.3,0.7])
+	ρ1 = g_H()(ρ)
+
+	@assert isapprox(tr(ρ1.matrix), 1; atol=1e-10)
+	@assert isapprox(purity(ρ1), purity(ρ); atol=1e-10)
+
+	#------------------------------------------------------------------
+	# DensityState: maximally mixed state
+	#------------------------------------------------------------------
+	ρ = mixture([OFF,ON], [0.5,0.5])
+
+	for op in (g_H(), g_X(), g_Y(), g_Rz(π/3))
+		@assert isapprox(
+			op(ρ).matrix,
+			ρ.matrix;
+			atol=1e-10
+		)
+	end
+
+	#------------------------------------------------------------------
+	# DensityState: sequential and parallel circuits
+	#------------------------------------------------------------------
+	ψ = bitket("000")
+	ρ = DensityState(ψ)
+
+	circuit =
+		(g_H()(1) ⊗ g_X()(3)) ▷
+		c_Not(1,3) ▷
+		g_Ry(π/4)(2)
+
+	ψ1 = circuit(ψ)
+	ρ1 = circuit(ρ)
+
+	@assert isapprox(
+		ρ1.matrix,
+		DensityState(ψ1).matrix;
+		atol=1e-10
+	)
+
+	#------------------------------------------------------------------
+	# DensityState: in-place and non-mutating execution
+	#------------------------------------------------------------------
+	ρ = DensityState(OFF)
+	original = copy(ρ.matrix)
+
+	ρ1 = g_H()(ρ)
+
+	@assert ρ.matrix == original
+	@assert !isapprox(ρ1.matrix, original; atol=1e-10)
+
+	ρ2 = deepcopy(ρ)
+	apply!(ρ2, g_H(), [1])
+
+	@assert isapprox(ρ2.matrix, ρ1.matrix; atol=1e-10)
+
+	# In-place execution of a complete circuit
+	ρ = DensityState(bitket("000"))
+	ρ1 = deepcopy(ρ)
+
+	apply!(ρ1, circuit)
+
+	@assert isapprox(
+		ρ1.matrix,
+		circuit(ρ).matrix;
+		atol=1e-10
+	)
+
+	#------------------------------------------------------------------
+	# DensityState: reject non-unitary evolution
+	#------------------------------------------------------------------
+	ρ = DensityState(OFF)
+	P = projector(OFF)
+
+	rejected = false
+	try
+		P(ρ)
+	catch err
+		err isa ArgumentError || rethrow()
+		rejected = true
+	end
+
+	@assert rejected
 
 	println("Operators.test(): all checks passed")
 	true

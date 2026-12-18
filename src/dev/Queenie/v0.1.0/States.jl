@@ -332,8 +332,9 @@ function Base.show( io::IO, ::MIME"text/plain", s::State)
 	println( io, "$(nbits(s))-qubit ", isket(s) ? "ket" : "bra"," state:")
 	for i in 1:length(s)
 		a = s[i]
-		println( io, basislabel(i,nbits(s)), " : ", format_complex(a), " : weight=",
-			format_complex(abs2(a)), " : phase=", format_complex(angle(a))
+		println( io, basislabel(i,nbits(s)), " : ", rpad( format_complex(a), 12),
+			" : weight=", rpad( format_complex(abs2(a)), 6),
+			" : phase=", format_complex(angle(a))
 		)
 	end
 end
