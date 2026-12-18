@@ -4,8 +4,8 @@
 # Fundamental tensor algebra utilities.
 #
 # Forms the mathematical foundation for quantum states and operators.
-# It forms the definitional base for the Queenie package for experimenting with quantum
-# computation.
+# It forms the definitional base for the Queenie package for experimenting with
+# quantum computation.
 #
 # Author: Niall Palfreyman, 30/12/2026
 #==============================================================================#
@@ -305,7 +305,7 @@ end
 """
 function Base.show( io::IO, ::MIME"text/plain", T::Tensor)
 	println( io, "Tensor", size(T), ":")
-	print( io, _pretty_tensor( T))
+	println( io, pretty_tensor( T))
 end
 
 #==============================================================================#
