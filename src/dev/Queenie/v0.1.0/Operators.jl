@@ -457,7 +457,7 @@ end
 
 Apply a placed gate to a DensityState, returning a new state.
 """
-function ( ga::GateApplication)(ρ::DensityState)
+function (ga::GateApplication)(ρ::DensityState)
 	result = deepcopy(ρ)
 	apply!(result, ga.op, ga.targets)
 end
@@ -646,220 +646,75 @@ end
 """
 	demo()
 
-Demonstrate pure-state and mixed-state evolution using Queenie's
-local gates, sequential circuits and parallel circuits.
+Demonstrate pure and mixed quantum-state evolution, including sequential and
+parallel gates, coherence and purity.
 """
 function demo()
-	println("Queenie: Pure and Mixed Quantum-State Evolution")
-	println("================================================")
-	println()
-
-	#------------------------------------------------------------------
-	# 1. Prepare a pure state
-	#------------------------------------------------------------------
-	println("1. Preparing a pure three-qubit state")
-	println()
-
-	ψ = bitket("000")
-
-	println("Initial state |ψ⟩ = |000⟩:")
-	display(ψ)
-
-	#------------------------------------------------------------------
-	# 2. Construct a circuit
-	#------------------------------------------------------------------
-	println()
-	println("2. Constructing a quantum circuit")
-	println()
-
-	circuit =
-		(g_H()(1) ⊗ g_X()(3)) ▷
-		c_Not(1,3) ▷
-		g_Ry(π/4)(2)
-
-	println("The circuit first applies H and X in parallel,")
-	println("then CNOT, followed by a rotation of qubit 2.")
-	println()
-
-	println("Circuit representation:")
-	display(circuit)
-
-	#------------------------------------------------------------------
-	# 3. Apply the circuit to a pure State
-	#------------------------------------------------------------------
-	println()
-	println("3. Pure-state evolution")
-	println()
-
-	ψ1 = circuit(ψ)
-
-	println("Resulting pure state:")
-	display(ψ1)
-
-	println("Norm preserved? ", isnormalised(ψ1))
-
-	#------------------------------------------------------------------
-	# 4. Represent the same state as a DensityState
-	#------------------------------------------------------------------
-	println()
-	println("4. Density-matrix representation")
-	println()
-
-	ρ = DensityState(ψ)
-
-	println("Initial density matrix:")
-	display(ρ)
-
-	ρ1 = circuit(ρ)
-
-	println("Density matrix after the same circuit:")
-	display(ρ1)
-
-	println("Trace: ", tr(ρ1.matrix))
-	println("Purity: ", purity(ρ1))
-
-	#------------------------------------------------------------------
-	# 5. Compare the two simulation methods
-	#------------------------------------------------------------------
-	println()
-	println("5. Comparing pure-state and density-state evolution")
-	println()
-
-	equivalent = isapprox(
-		ρ1.matrix,
-		DensityState(ψ1).matrix;
-		atol=1e-10
-	)
-
-	println("Do both methods describe the same final state? ", equivalent)
-
-	#------------------------------------------------------------------
-	# 6. Construct a mixed state
-	#------------------------------------------------------------------
-	println()
-	println("6. A statistical mixture")
-	println()
-
-	ρmixed = mixture([OFF,ON], [0.3,0.7])
-
-	println("Mixture: 30% |0⟩ and 70% |1⟩")
-	display(ρmixed)
-
-	println("Initial purity: ", purity(ρmixed))
-
-	#------------------------------------------------------------------
-	# 7. Evolve the mixed state
-	#------------------------------------------------------------------
-	println()
-	println("7. Applying a Hadamard gate to the mixture")
-	println()
-
-	ρmixed1 = g_H()(ρmixed)
-
-	display(ρmixed1)
-
-	println("Final purity: ", purity(ρmixed1))
-	println("Trace: ", tr(ρmixed1.matrix))
-
-	println()
-	println("Unitary evolution preserves purity, even for mixed states.")
-
-	#------------------------------------------------------------------
-	# 8. Compare with a coherent superposition
-	#------------------------------------------------------------------
-	println()
-	println("8. Coherent superposition versus statistical mixture")
-	println()
-
-	ψsuper = normalise(OFF + ON)
-	ρsuper = DensityState(ψsuper)
-
-	ρequal = mixture([OFF,ON], [0.5,0.5])
-
-	println("Coherent superposition:")
-	display(ρsuper)
-
-	println("Purity: ", purity(ρsuper))
-
-	println()
-	println("Equal statistical mixture:")
-	display(ρequal)
-
-	println("Purity: ", purity(ρequal))
-
-	println()
-	println("The two states have identical computational-basis")
-	println("measurement probabilities, but different coherences.")
-	println()
-
-	println("Demonstration complete.")
-end
-
-"""
-	demo2()
-
-Demonstrate pure and mixed quantum-state evolution,
-including sequential and parallel gates, coherence and purity.
-"""
-function demo2()
-	println("QUEENIE: Pure and Mixed Quantum States\n")
+	println( "Queenie: Pure and Mixed Quantum States")
 
 	# 1. Prepare a pure state and construct a circuit.
+	println()
 	ψ = bitket("000")
 	circuit = (g_H()(1) ⊗ g_X()(3)) ▷
 			  c_Not(1,3) ▷ g_Ry(π/4)(2)
 
-	println("Initial pure state:")
+	println( "Initial pure state:")
 	display(ψ)
-	println("\nCircuit:")
+	println( "Circuit:")
 	display(circuit)
+	readline()
 
 	# 2. Evolve the pure state.
+	println()
 	ψ1 = circuit(ψ)
-	println("\nEvolved pure state:")
+	println( "Evolved pure state:")
 	display(ψ1)
-	println("Normalised? ", isnormalised(ψ1))
+	println( "Normalised? ", isnormalised(ψ1))
 
 	# 3. Evolve its density-matrix representation.
+	println()
 	ρ = DensityState(ψ)
 	ρ1 = circuit(ρ)
-
-	println("\nEvolved density matrix:")
+	println("Evolved density matrix:")
 	display(ρ1)
-	println("Trace = ", real(tr(ρ1.matrix)),
-			", purity = ", purity(ρ1))
+	println("Trace = ", real(tr(ρ1.matrix)), ", purity = ", purity(ρ1))
 
 	# 4. Verify that both representations agree.
-	println("\nEquivalent representations? ",
+	println("Equivalent representations? ",
 		isapprox(ρ1.matrix, DensityState(ψ1).matrix; atol=1e-10))
+	readline()
 
 	# 5. Construct a statistical mixture.
+	println()
 	ρmixed = mixture([OFF,ON], [0.3,0.7])
-
-	println("\nStatistical mixture (30% OFF, 70% ON):")
+	println("Statistical mixture (30% OFF, 70% ON):")
 	display(ρmixed)
 	println("Purity = ", purity(ρmixed))
 
 	# 6. Show that unitary evolution preserves purity.
+	println()
 	ρmixed1 = g_H()(ρmixed)
-
-	println("\nMixture after Hadamard:")
+	println("Mixture after Hadamard:")
 	display(ρmixed1)
 	println("Purity = ", purity(ρmixed1))
 
 	# 7. Compare coherence and statistical mixing.
+	println()
 	ρpure = DensityState(normalise(OFF + ON))
 	ρequal = mixture([OFF,ON], [0.5,0.5])
 
-	println("\nCoherent superposition:")
+	println("Coherent superposition:")
 	display(ρpure)
 	println("Purity = ", purity(ρpure))
+	readline()
 
-	println("\nEqual statistical mixture:")
+	println()
+	println("Equal statistical mixture:")
 	display(ρequal)
 	println("Purity = ", purity(ρequal))
 
-	println("\nEqual measurement probabilities, different coherences.")
+	println()
+	println("Equal measurement probabilities, different coherences.")
 end
 
 #------------------------------------------------------------------------------
