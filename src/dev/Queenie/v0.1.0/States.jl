@@ -8,13 +8,13 @@
 #==============================================================================#
 module States
 
-using LinearAlgebra: norm, tr, Hermitian, eigvals
+using LinearAlgebra: norm, tr, Hermitian, eigvals, I
 include("Tensors.jl")
 using .Tensors
 
 export State, DensityState, ket, bra, qubit, basis, bitket, off, on, OFF, ON,
 	   isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
-	   density, mixture, purity, probability, prob, phase, proborder,
+	   density, mixture, purity, partialtrace, probability, prob, phase, proborder,
 	   bitindex, bitstring, decindex, basislabel, tensorview, statefromtensor
 export Tensor, ⊗, ↑, kpow, ident, isclose, format_complex, pretty_tensor,
 	   ishermitian, isunitary, ispermutation
@@ -321,6 +321,76 @@ end
 purity( ρ::DensityState) = real( tr(ρ.matrix*ρ.matrix))
 
 #==============================================================================#
+# Partial traces: reduce a density operator by discarding selected qubits.
+# Qubit 1 is the most significant bit.
+#-------------------------------------------------------------------------------
+"""
+    partialtrace(ρ::DensityState, qubit::Integer)
+
+Trace out one qubit, returning the reduced DensityState. Qubits are numbered from 1
+(most significant) to n. If the final qubit is traced out, return the scalar trace.
+
+Example:
+    ψ = normalise(OFF ⊗ OFF + ON ⊗ ON)
+    ρ = DensityState(ψ)
+    partialtrace(ρ, 2)   # Maximally mixed single-qubit state
+"""
+function partialtrace( ρ::DensityState, qubit::Integer)
+    n = nbits(ρ)
+    1 <= qubit <= n ||
+        throw(ArgumentError("Qubit must be between 1 and $n"))
+
+    n == 1 && return real(tr(ρ.matrix))
+
+    
+    mask = 1 << (n-qubit)					# Bit corresponding to qubit being discarded.
+    d = 1 << (n - 1)						# Dimension of the reduced density matrix.
+    result = zeros(ComplexF64, d, d)
+
+    function expand(i)						# Insert zero bit at discarded qubit's position, thus
+        lower = i & (mask - 1)				# mapping each reduced basis index to original system
+        upper = (i & ~(mask - 1)) << 1
+        upper | lower
+    end
+
+    for j in 0:d-1, i in 0:d-1				# Sum over the two possible values of discarded qubit.
+        row = expand(i)
+        col = expand(j)
+
+        result[i+1, j+1] = ρ[row+1, col+1] + ρ[(row | mask)+1, (col | mask)+1]
+    end
+
+    DensityState(result)
+end
+
+#-------------------------------------------------------------------------------
+"""
+    partialtrace(ρ::DensityState, qubits::AbstractVector{<:Integer})
+
+Trace out several qubits simultaneously. Qubit indices refer to the original system,
+irrespective of their order. Tracing out all qubits returns the scalar trace.
+
+Example:
+    partialtrace(ρ, [2, 3])  # Retain only qubit 1
+"""
+function partialtrace(ρ::DensityState, qubits::AbstractVector{<:Integer})
+    n = nbits(ρ)
+
+    all(q -> 1 <= q <= n, qubits) || throw(ArgumentError("Qubit indices must be between 1 and $n"))
+    length(unique(qubits)) == length(qubits) || throw(ArgumentError("Duplicate qubit indices"))
+
+    isempty(qubits) && return DensityState(ρ.matrix)
+
+    # Descending order preserves the indices of qubits that still need discarding:
+    result = ρ
+    for q in sort(collect(qubits), rev=true)
+        result = partialtrace( result, q)
+    end
+
+    result
+end
+
+#==============================================================================#
 # Display methods
 #==============================================================================#
 function Base.string( s::State)
@@ -355,8 +425,8 @@ Base.show( io::IO, ρ::DensityState) =
 #==============================================================================#
 "Example demo for the distinction between pure and mixed states."
 function demo()
-	println( "A Very Important distinction: Pure and Mixed quantum states! 8-O")
-	println()
+	println( "A few important distinctions: Pure, Mixed, Density and Entangled states! 8-O")
+	println( "----------------------------------------------------------------------------")
 
 	a, b = (0.6,0.8)
 	ψ = normalise(a*OFF + b*ON)
@@ -374,7 +444,7 @@ function demo()
 	ρ = DensityState(ψ)
 	println( "We can see this by looking at the Density matrix of ψ: ρ = DensityState(ψ) == |ψ><ψ| ==")
 	display(ρ)
-	println( "Let's break this down. ρ looks like four numbers, but the diagonal elements are",
+	println( "Let's break this down. ρ looks like four numbers, but the diagonal elements are ",
 		"probabilities and so must")
 	println( "sum to 1: $(format_complex(ρ[1,1])) = 1.0 - $(format_complex(ρ[2,2])). ",
 		"Also, since ρ is Hermitian, the off-diagonal elements are complex conjugates")
@@ -421,17 +491,40 @@ function demo()
 
 	a, b = (0.36,0.64)
 	ρ = mixture( [OFF,ON], [a,b])
-	println( "Finally, we can also define a Mixed state ρ = mixture([OFF,ON],[$a,$b]):")
+	println( "Mixed state are also incoherent: let ρ = mixture([OFF,ON],[$a,$b]):")
 	display(ρ)
 	println( "Again, the zero entry ρ[1,2] indicates that this state is incoherent - there is ",
 		"no coherence or possibility")
 	println( "of interference between measurement values. Indeed, mixed states cannot even be ",
 		"expressed in terms of a")
 	println( "single, pure state ψ, but we must write them as a linear combination of pure ",
-		"DensityStates. Mixed")
-	println( "represent a weighted ignorance of pure states! There is no coherence, so the",
+		"DensityStates. Mixed states")
+	println( "represent a weighted ignorance of pure states: there is no coherence, so the ",
 		"qubit is definitely in")
 	println( "one particular state |0> or |1> - it's just that we haven't yet measured it!")
+
+	ψ = normalise(OFF ⊗ OFF + ON ⊗ ON)
+	ρ = DensityState(ψ)
+
+	println()
+	println( "Finally, a Bell state is maximally entangled in the sense that its bits are either")
+	println( "all ON or all OFF, yet it is completely undefined which of these two is the case:")
+	display(ψ)
+	println( "This Bell state has full purity Re(tr(ρ^2)) == $(purity(ρ)):")
+	display(ρ)
+
+	ρ1 = partialtrace(ρ, 2)
+	println("However, the reduced state of qubit 1 has purity $(purity(ρ1)):")
+	display(ρ1)
+
+	ρ2 = partialtrace(ρ, 1)
+	println("... and the reduced state of qubit 2 has purity $(purity(ρ2)):")
+	display(ρ2)
+
+	println( "Notice how the complete system possesses a definite pure state, yet neither of its")
+	println( "individual constituent qubits is in a pure state. This reduction does not disturb")
+	println( "the system physically - it simply describes what can be predicted about one")
+	println( "subsystem without access to the other.")
 end
 
 #-------------------------------------------------------------------------------
@@ -464,6 +557,55 @@ function test()
 	@assert isapprox( pure[1,2], 0.5)
 	@assert isapprox( mixed[1,2], 0)
 	@assert isapprox( tr(mixed.matrix), 1)
+
+    # Partial traces: product states
+    ρ = DensityState(OFF ⊗ ON)
+    @assert isclose(partialtrace(ρ, 2).matrix, DensityState(OFF).matrix)
+    @assert isclose(partialtrace(ρ, 1).matrix, DensityState(ON).matrix)
+
+    # Bell state: pure composite state, mixed subsystems
+    ψ = normalise(OFF ⊗ OFF + ON ⊗ ON)
+    ρ = DensityState(ψ)
+    ρA = partialtrace(ρ, 2)
+    ρB = partialtrace(ρ, 1)
+
+    @assert isapprox(purity(ρ), 1)
+    @assert isapprox(purity(ρA), 0.5)
+    @assert isapprox(purity(ρB), 0.5)
+    @assert isclose(ρA.matrix, Matrix{ComplexF64}(I, 2, 2) / 2)
+    @assert isclose(ρB.matrix, Matrix{ComplexF64}(I, 2, 2) / 2)
+
+    # Three-qubit GHZ state
+    ψ = normalise(bitket("000") + bitket("111"))
+    ρ = DensityState(ψ)
+
+    # Trace out the middle qubit.
+    ρAC = partialtrace(ρ, 2)
+    expected = zeros(ComplexF64, 4, 4)
+    expected[1,1] = expected[4,4] = 0.5
+    @assert isclose(ρAC.matrix, expected)
+
+    # Trace out two qubits, retaining the middle one.
+    ρB = partialtrace(ρ, [1, 3])
+    @assert isclose(ρB.matrix, Matrix{ComplexF64}(I, 2, 2) / 2)
+
+    # Trace out all qubits.
+    @assert isapprox(partialtrace(ρ, [1, 2, 3]), 1)
+
+    # Empty trace leaves the state unchanged.
+    @assert isclose(partialtrace(ρ, Int[]).matrix, ρ.matrix)
+
+    # Invalid qubit indices
+	attempt_failed = false
+	try
+		partialtrace(ρ, 0)
+		partialtrace(ρ, 4)
+		partialtrace(ρ, [2, 2])
+	catch err
+		err isa ArgumentError || rethrow()
+		attempt_failed = true
+	end
+	@assert attempt_failed
 
 	println( "States.test(): all checks passed")
 	true
