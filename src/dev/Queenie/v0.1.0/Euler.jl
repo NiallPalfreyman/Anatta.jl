@@ -1,104 +1,174 @@
-#---------------------------------------------------------------
-# This module implements the utilities required for study on
-# the Bioprocess-informatics (BPI) degree programme at
-# Weihenstephan-Triesdorf University of Applied Science (HSWT).
-# Author: Niall Palfreyman, 12/1/2017.
-#---------------------------------------------------------------
-module BPIComplex
-export
-   plotz;
+#==============================================================================#
+# Euler.jl - Complex numbers, phases, and their geometric interpretation.
+#
+# Author: Niall Palfreyman, 21/12/2026
+#==============================================================================#
+module Euler
 
-using Plots;
+# Externally callable symbols of the Euler module:
+export format_complex, pretty, PrettyComplex, fc, cisangle, polar, rotate,
+	   phase, amplitude2, interference, arrow, addition_path,
+	   multiplication_path, unitcircle
 
-#---------------------------------------------------------------
-# Plot the function f(z) over the complex domain (reDom x imDom)
-# in steps of length Δ.
-#---------------------------------------------------------------
-function plotz(
-      f = (z->z*im),                   # The complex function
-      reDom = [-3,3], imDom = [-2,2],  # The complex domain
-      Δ = 0.5                          # Grid spacing
-   )
-   # Set up complex domain of f:
-   reDom = reDom[1]:Δ:reDom[2];
-   imDom = imDom[1]:Δ:imDom[2];
+using Printf: @sprintf
 
-   # Collect set of complex argument values:
-   x = vec(repmat(reDom',length(imDom),1));
-   y = vec(repmat(imDom, length(reDom),1));
+#==============================================================================#
+# Module constants
+#==============================================================================#
+const DISPLAY_DIGITS = 3
 
-   # Calculate fz = f(z) over domain:
-   fz = f(complex(x,y));
-   fz = Δ*fz/maximum(abs(fz));
+#==============================================================================#
+# Module methods
+#==============================================================================#
+# Number formatting
+#-----------------------------------------------------------------------------------------
+# _format_real: Values sufficiently close to zero are suppressed and returned as "";
+# Values sufficiently close to an integer are displayed as integers.
+#-----------------------------------------------------------------------------------------
+function _format_real( x::Real, digits::Integer)
+	tol = 0.5 * 10.0^(-digits)
+	abs(x) < tol && return ""
 
-   # ... and display the image f(z) over the range:
-   display( quiver(x,y,
-      quiver=(real(fz),imag(fz)),aspect_ratio=1)
-   );
+	if isfinite(x) && abs(x) <= typemax(Int)
+		n = round(Int, x)
+		abs(x - n) < tol && return string(n)
+	end
 
-   return;
-end;
+	@sprintf( "%.*f", digits, x)
+end
 
-#---------------------------------------------------------------
-# Return a fixed-point expression: a Julia Expression fp whose
-# value is equal to the expression fp itself:
-# eval(fp) == fp !
-#---------------------------------------------------------------
-function tree( e::Expr, indent::Integer = 0)
-   tab::String = "  ";
+#-----------------------------------------------------------------------------------------
+"""    format_complex( z::Number; digits=3)
 
-   if e.head == :call
-      # Expression describes a function:
-      println(tab^indent, e.args[1], '(');
-      for a in e.args[2:end]
-         tree(a,indent+1);
-      end;
-      println(tab^indent, ')');
-   end;
-end;
+Compact human-readable Cartesian form. Values rounding to zero are omitted;
+near-integers are shown as integers. Retains Queenie's original default style.
+Examples:
+	1e-7             -> "0"
+	1 + 0im          -> "1"
+	0 + 2im          -> "2im"
+	0 - 2im          -> "-2im"
+	3 + 4im          -> "3+4im"
+	3 - 4im          -> "3-4im"
+"""
+function format_complex( z::Number; digits::Integer=DISPLAY_DIGITS)
+	0 <= digits <= 15 || throw(ArgumentError("digits must be between 0 and 15"))
 
-function tree( node, indent::Integer)
-   tab::String = "  ";
-   println( tab^indent, node);
-end;
+	re = _format_real( real(z), digits)
+	im = _format_real( imag(z), digits)
 
-#---------------------------------------------------------------
-# Return a fixed-point expression: a Julia Expression fp whose
-# value is equal to the expression fp itself:
-# eval(fp) == fp !
-#---------------------------------------------------------------
-function bp0151FixedPoint()::Expr
-   replicate(x) = :($x($x));
-   return (replicate(replicate));
-end;
+	isempty(re) && isempty(im)  && return "0"
+	isempty(im)                 && return re
+	isempty(re)                 && return im * "im"
+	startswith(im, "-")         && return re * im * "im"
 
-#---------------------------------------------------------------
-# Return the Gödel sentence: a Julia Expression which asserts
-# its own unprovability!
-#---------------------------------------------------------------
-function bp0151Goedel()::Expr
-   goedel(x) = :(isUnprovable($x($x)));
-   return (goedel(goedel));
-end;
+	re * "+" * im * "im"
+end
 
-#---------------------------------------------------------------
-# Return a Turing program: a Julia Expression which asserts
-# its own finite termination iff it never terminates!
-#---------------------------------------------------------------
-function bp0151Turing()::Expr
-   halting = (rand() > 0.5);
-   halts(x) = halting;
-   turing(x) = begin
-      prog = :($x($x));
-      if halts(prog)
-         println("Program halts: running it ...");
-         return eval(z);
-      else
-         println("Program loops forever: halting now.");
-         return ":-)";
-      end
-   end;
-   return :(turing(turing));
-end;
+#-----------------------------------------------------------------------------------------
+"""    PrettyComplex
 
-end # of module HSWTBPI
+Display-only wrapper; `z` remains an ordinary number for calculations.
+"""
+struct PrettyComplex{ T<:Number}
+	value::T
+	digits::Int
+end
+
+"""    pretty( z; digits=3)
+
+Wrap the complex number 'z' for display-only; `z` remains an ordinary number for calculations.
+"""
+function pretty( z::Number; digits::Integer=DISPLAY_DIGITS)
+	0 <= digits <= 15 || throw(ArgumentError("digits must be between 0 and 15"))
+	PrettyComplex(z, Int(digits))
+end
+
+Base.show( io::IO, p::PrettyComplex) = print(io, format_complex(p.value; digits=p.digits))
+Base.show( io::IO, ::MIME"text/plain", p::PrettyComplex) = show(io, p)
+const fc = format_complex
+
+#-----------------------------------------------------------------------------------------
+"""Unit complex number exp(im*theta), with theta in radians."""
+cisangle( theta::Real) = cis(theta)
+
+#-----------------------------------------------------------------------------------------
+"""Complex number of magnitude r >= 0 and angle theta (radians)."""
+function polar(r::Real, theta::Real)
+	r >= 0 || throw(ArgumentError("magnitude must be nonnegative"))
+	r * cisangle(theta)
+end
+
+#-----------------------------------------------------------------------------------------
+"""Anticlockwise rotation through theta radians."""
+rotate(z::Number, theta::Real) = z * cisangle(theta)
+
+#-----------------------------------------------------------------------------------------
+"""Principal phase of nonzero z in radians."""
+function phase(z::Number)
+	iszero(z) && throw(DomainError(z, "zero has no defined phase"))
+	angle(z)
+end
+
+#-----------------------------------------------------------------------------------------
+"""Squared modulus; a probability only in the appropriate normalised context."""
+amplitude2(z::Number) = abs2(z)
+
+#-----------------------------------------------------------------------------------------
+"""Coherent sum and squared modulus (not necessarily a probability)."""
+function interference(a::Number, b::Number)
+	amplitude = a + b
+	(; amplitude, magnitude2=abs2(amplitude))
+end
+
+#==============================================================================#
+# Backend-neutral coordinates, suitable for future spatial complex fields.
+#-----------------------------------------------------------------------------------------
+_point( z::Number) = (Float64(real(z)), Float64(imag(z)))
+
+#-----------------------------------------------------------------------------------------
+arrow( z::Number; origin::Number=0im) = (; start=_point(origin), stop=_point(origin+z))
+
+#-----------------------------------------------------------------------------------------
+addition_path( a::Number, b::Number) =
+	(; first=arrow(a), second=arrow(b; origin=a), result=arrow(a+b))
+
+#-----------------------------------------------------------------------------------------
+multiplication_path( a::Number, b::Number) =
+	(; first=arrow(a), factor=arrow(b), result=arrow(a*b),
+		magnitude_product=abs(a)*abs(b), angle_sum=angle(a)+angle(b))
+
+#-----------------------------------------------------------------------------------------
+function unitcircle(; samples::Integer=181)
+	samples >= 3 || throw(ArgumentError("samples must be at least 3"))
+	
+	[_point(cis(t)) for t in range(0, 2pi; length=samples)]
+end
+
+#==============================================================================#
+# Demonstration code
+#==============================================================================#
+function demo()
+    println("\nEuler: Complex numbers and rotations\n")
+
+    z = 1 + 2im
+    θ = π/2
+
+    println("z                 = ", pretty(z))
+    println("Magnitude |z|     = ", abs(z))
+    println("Phase arg(z)      = ", round(phase(z); digits=3))
+    println("exp(iπ/2)         = ", pretty(cisangle(θ)))
+    println("Rotate z by π/2   = ", pretty(rotate(z, θ)))
+
+    a, b = 1 + im, -1 + im
+    result = interference(a, b)
+
+    println("\nInterference:")
+    println("a                 = ", pretty(a))
+    println("b                 = ", pretty(b))
+    println("a + b             = ", pretty(result.amplitude))
+    println("|a + b|²          = ", result.magnitude2)
+
+    nothing
+end
+
+end # module Euler

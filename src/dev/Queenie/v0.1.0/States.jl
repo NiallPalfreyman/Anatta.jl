@@ -11,12 +11,13 @@ module States
 using LinearAlgebra: norm, tr, Hermitian, eigvals, I
 include("Tensors.jl")
 using .Tensors
+import .Tensors: pretty
 
 export State, DensityState, ket, bra, qubit, basis, bitket, off, on, OFF, ON,
 	   isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
 	   density, mixture, purity, partialtrace, probability, prob, phase, proborder,
 	   bitindex, bitstring, decindex, basislabel, tensorview, statefromtensor
-export Tensor, ⊗, ↑, kpow, ident, isclose, format_complex, pretty_tensor,
+export Tensor, ⊗, ↑, kpow, ident, isclose, format_complex, pretty,
 	   ishermitian, isunitary, ispermutation
 
 const BitIndex = AbstractVector{Bool}
@@ -508,7 +509,7 @@ function demo()
 
 	println()
 	println( "Finally, a Bell state is maximally entangled in the sense that its bits are either")
-	println( "all ON or all OFF, yet it is completely undefined which of these two is the case:")
+	println( "all ON or all OFF, yet which of these cases we observe, is completely undefined:")
 	display(ψ)
 	println( "This Bell state has full purity Re(tr(ρ^2)) == $(purity(ρ)):")
 	display(ρ)
