@@ -13,7 +13,8 @@ export argand, show_addition, show_multiplication, show_euler,
 	   show_interference, complex_field
 
 using GLMakie
-using ..Euler
+include( "Euler.jl")
+using .Euler
 
 #==============================================================================#
 # Module methods
