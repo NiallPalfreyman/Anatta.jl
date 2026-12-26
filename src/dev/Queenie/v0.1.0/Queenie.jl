@@ -1,4 +1,4 @@
-#=======================================================================================#
+#==============================================================================#
 """
 	Queenie
 
@@ -12,30 +12,30 @@ module Queenie
 
 # Re-export Tensors:
 export	Tensor, ⊗, ↑, kpow, ident, isclose, format_complex, pretty_tensor,
-		ishermitian, isunitary, ispermutation
+	ishermitian, isunitary, ispermutation
 
 # Re-export States:
 export	State, DensityState, ket, bra, qubit, basis, bitket, off, on, OFF, ON,
-		isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
-		density, mixture, purity, probability, prob, phase, proborder,
-		bitindex, bitstring, decindex, basislabel, tensorview, statefromtensor
+	isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
+	density, mixture, purity, probability, prob, phase, proborder,
+	bitindex, bitstring, decindex, basislabel, tensorview, statefromtensor
 
 # Reexport Operators:
-export Operator, GateApplication, GateSequence, GateParallel, apply!, matrix,
-	   trace, projector, ▷, rotation, g_Id, g_X, g_Y, g_Z, g_Not,
-	   s_x, s_y, s_z, g_H, g_Rx, g_Ry, g_Rz, g_Swap,
-	   c_Not, c_Not0, cc_Not, g_Toffoli, ctrl, demo, test
+export	Operator, GateApplication, GateSequence, GateParallel, apply!, matrix,
+	trace, projector, ▷, rotation, g_Id, g_X, g_Y, g_Z, g_Not,
+	s_x, s_y, s_z, g_H, g_Rx, g_Ry, g_Rz, g_Swap,
+	c_Not, c_Not0, cc_Not, g_Toffoli, ctrl, demo, test
 
 # Export Queenie operations:
-export optest, bell_state, ghz_state
+export	optest, bell_state, ghz_state
 
 # Imports:
 include( "Operators.jl")
 using .Operators
 
-#=======================================================================================#
+#==============================================================================#
 # Module operations:
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	optest
 
@@ -60,7 +60,7 @@ function optest( op:: Operator, bitstr::String, namps::Int=1)
 	optest( op, bitket(bitstr), namps)
 end
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 "Demonstrate the effects of rotation between axis orientations."
 function explore_bases()
 	psi = ON
@@ -72,7 +72,7 @@ function explore_bases()
 	show( psi)
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 Construct one of the four Bell states from bits a and b (drawn from {0,1})
 """
@@ -83,7 +83,7 @@ function bell_state( a::Int=0, b::Int=0)
 	(g_H() ▷ c_Not())(psi)
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 Construct the maximally entangled n-qubit Greenberger, Horne, Zeilinger state.
 """

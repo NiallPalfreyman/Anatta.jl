@@ -8,9 +8,9 @@
 #==============================================================================#
 module Operators
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # Dependencies
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 using LinearAlgebra: I, tr, mul!
 
 include("States.jl")
@@ -18,65 +18,65 @@ using .States
 import .States: nbits, ishermitian, isunitary
 import .States.Tensors
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # Exports
-#------------------------------------------------------------------------------
-export Operator, GateApplication, GateSequence, GateParallel, apply!, matrix,
-	   trace, projector, ▷, rotation, g_Id, g_X, g_Y, g_Z, g_Not,
-	   s_x, s_y, s_z, g_H, g_Rx, g_Ry, g_Rz, g_Swap,
-	   c_Not, c_Not0, cc_Not, g_Toffoli, ctrl, demo, test
+#------------------------------------------------------------------------------#
+export	Operator, GateApplication, GateSequence, GateParallel, apply!, matrix,
+	trace, projector, ▷, rotation, g_Id, g_X, g_Y, g_Z, g_Not,
+	s_x, s_y, s_z, g_H, g_Rx, g_Ry, g_Rz, g_Swap,
+	c_Not, c_Not0, cc_Not, g_Toffoli, ctrl, demo, spin_demo, test
 
 # Re-export States:
 export	State, DensityState, ket, bra, qubit, basis, bitket, off, on, OFF, ON,
-		isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
-		density, mixture, purity, probability, prob, phase, proborder,
-		bitindex, bitstring, decindex, basislabel, tensorview, statefromtensor
+	isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
+	density, mixture, purity, probability, prob, phase, proborder,
+	bitindex, bitstring, decindex, basislabel, tensorview, statefromtensor
 
 # Re-export Tensors:
 export	Tensor, ⊗, ↑, kpow, ident, isclose, format_complex, pretty_tensor,
-		ishermitian, isunitary, ispermutation
+	ishermitian, isunitary, ispermutation
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # Operator
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """A local 2^k by 2^k matrix, independent of register size."""
 struct Operator <: Tensor{ComplexF64,2}
 	matrix::Matrix{ComplexF64}
 
-	function Operator( M::AbstractMatrix )
+	function Operator(M::AbstractMatrix)
 		n, m = size(M)
 		n == m && n >= 2 && ispow2(n) ||
 			throw(ArgumentError("Operator must be square, of dimension 2^k with k >= 1"))
 
-		new( ComplexF64.(M))
+		new(ComplexF64.(M))
 	end
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # AbstractArray interface
-#------------------------------------------------------------------------------
-Base.IndexStyle( ::Type{Operator})		= IndexCartesian()
-Base.size( op::Operator)				= size(op.matrix)
-Base.axes( op::Operator)				= axes(op.matrix)
-Base.getindex( op::Operator, i::Integer, j::Integer) = op.matrix[i,j]
+#------------------------------------------------------------------------------#
+Base.IndexStyle(::Type{Operator}) = IndexCartesian()
+Base.size(op::Operator) = size(op.matrix)
+Base.axes(op::Operator) = axes(op.matrix)
+Base.getindex(op::Operator, i::Integer, j::Integer) = op.matrix[i,j]
 
-#------------------------------------------------------------------------------
-# Operators
-#------------------------------------------------------------------------------
-nbits( op::Operator)					= trailing_zeros(size(op,1))
-Base.adjoint( op::Operator)				= Operator(Matrix(adjoint(op.matrix)))
-ishermitian( op::Operator)				= Tensors.ishermitian(op.matrix)
-isunitary( op::Operator)				= Tensors.isunitary(op.matrix)
-trace( op::Operator)					= tr(op.matrix)
+#------------------------------------------------------------------------------#
+# Operator methods
+#------------------------------------------------------------------------------#
+nbits(op::Operator) = trailing_zeros(size(op,1))
+Base.adjoint(op::Operator) = Operator(Matrix(adjoint(op.matrix)))
+ishermitian(op::Operator) = Tensors.ishermitian(op.matrix)
+isunitary(op::Operator) = Tensors.isunitary(op.matrix)
+trace(op::Operator) = tr(op.matrix)
 
-Base.:*( a::Operator, b::Operator)		= Operator(a.matrix*b.matrix)
-Base.:*( z::Number, op::Operator)		= Operator(z.*op.matrix)
-Base.:*( op::Operator, z::Number)		= z*op
-Base.:+( a::Operator, b::Operator)		= Operator(a.matrix+b.matrix)
-Base.:-( a::Operator, b::Operator)		= Operator(a.matrix-b.matrix)
-Base.kron( a::Operator, b::Operator)	= Operator(kron(a.matrix,b.matrix))
+Base.:*(a::Operator, b::Operator) = Operator(a.matrix*b.matrix)
+Base.:*(z::Number, op::Operator) = Operator(z.*op.matrix)
+Base.:*(op::Operator, z::Number) = z*op
+Base.:+(a::Operator, b::Operator) = Operator(a.matrix+b.matrix)
+Base.:-(a::Operator, b::Operator) = Operator(a.matrix-b.matrix)
+Base.kron(a::Operator, b::Operator) = Operator(kron(a.matrix,b.matrix))
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Project onto a normalised ket; this is not a complete measurement."""
 function projector(ψ::State)
 	isket(ψ) || throw(ArgumentError("Projector requires a ket"))
@@ -85,39 +85,36 @@ function projector(ψ::State)
 	Operator(v*v')
 end
 
-#------------------------------------------------------------------------------
-# Gate application
-#------------------------------------------------------------------------------
-# An abstract supertype avoids Any while allowing nested circuit structures.
+#------------------------------------------------------------------------------#
+# GateApplication: local gate placement and associated methods
+#------------------------------------------------------------------------------#
+# The abstract supertype avoids Any while allowing nested circuit structures.
 abstract type AbstractCircuitStep end
 
-"""Place a local operator on an ordered list of 1-based qubit indices."""
+"""Place a local operator on ordered, 1-based qubit indices."""
 struct GateApplication <: AbstractCircuitStep
 	op::Operator
 	targets::Vector{Int}
 
-	function GateApplication( op::Operator, targets::AbstractVector{<:Integer})
+	function GateApplication(op::Operator, targets::AbstractVector{<:Integer})
 		t = Int.(targets)
-		length(t) == nbits(op) ||
-			throw(DimensionMismatch("Operator width does not match target count"))
+		length(t) == nbits(op) || throw(DimensionMismatch("Operator width does not match target count"))
 		all(>(0), t) || throw(ArgumentError("Qubit indices must be positive"))
-		length(unique(t)) == length(t) ||
-			throw(ArgumentError("Target qubits must be distinct from each other"))
-		
-		new(op, t)
+		length(unique(t)) == length(t) || throw(ArgumentError("Target qubits must be distinct"))
+
+		new(op,t)
 	end
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Sequential circuit. Steps may be placed gates or parallel groups."""
 struct GateSequence <: AbstractCircuitStep
 	steps::Vector{AbstractCircuitStep}
-
-	GateSequence( steps::AbstractVector{<:AbstractCircuitStep}) =
+	GateSequence(steps::AbstractVector{<:AbstractCircuitStep}) =
 		new(AbstractCircuitStep[steps...])
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	GateParallel(branches)
 
@@ -126,14 +123,15 @@ inspection; execution is sequential internally because the branches commute.
 """
 struct GateParallel <: AbstractCircuitStep
 	branches::Vector{GateSequence}
+
 	function GateParallel(branches::AbstractVector{<:GateSequence})
 		isempty(branches) && throw(ArgumentError("Parallel group must have branches"))
-		qbs_so_far = Set{Int}()
+
+		qbs_used = Set{Int}()
 		for branch in branches
 			qubits = _usedqubits(branch)
-			isempty(intersect(qbs_so_far, qubits)) ||
-				throw(ArgumentError("Parallel branches must use disjoint qubits"))
-			union!(qbs_so_far, qubits)
+			isempty(intersect(qbs_used,qubits)) || throw(ArgumentError("Parallel branches must use disjoint qubits"))
+			union!(qbs_used,qubits)
 		end
 
 		new(collect(branches))
@@ -143,93 +141,134 @@ end
 const GateStep = Union{Operator,GateApplication,GateSequence,GateParallel}
 const PlacedStep = Union{GateApplication,GateSequence,GateParallel}
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 _usedqubits(ga::GateApplication) = Set(ga.targets)
 function _usedqubits(gs::GateSequence)
 	result = Set{Int}()
 	for step in gs.steps
-		union!(result, _usedqubits(step))
+		union!(result,_usedqubits(step))
 	end
+
 	result
 end
 
 function _usedqubits(gp::GateParallel)
 	result = Set{Int}()
 	for branch in gp.branches
-		union!(result, _usedqubits(branch))
+		union!(result,_usedqubits(branch))
 	end
+
 	result
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 nbits(ga::GateApplication) = maximum(ga.targets)
-nbits(gs::GateSequence) = isempty(gs.steps) ? 0 : maximum(nbits, gs.steps)
-nbits(gp::GateParallel) = maximum(nbits, gp.branches)
+nbits(gs::GateSequence) = isempty(gs.steps) ? 0 : maximum(nbits,gs.steps)
+nbits(gp::GateParallel) = maximum(nbits,gp.branches)
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # Turn an unplaced local operator into a gate on qubits 1:nbits(op).
-_placed(op::Operator) = GateApplication(op, collect(1:nbits(op)))
+_placed(op::Operator) = GateApplication(op,collect(1:nbits(op)))
 _placed(step::AbstractCircuitStep) = step
 _sequence(gs::GateSequence) = gs
 _sequence(x::Union{Operator,GateApplication,GateParallel}) =
 	GateSequence(AbstractCircuitStep[_placed(x)])
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # Flatten only sequential nesting. Parallel branches remain identifiable.
 _steps(gs::GateSequence) = copy(gs.steps)
 _steps(x::Union{Operator,GateApplication,GateParallel}) =
 	AbstractCircuitStep[_placed(x)]
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	a ▷ b
 
 Sequential circuit: execute `a`, then `b`. Unplaced operators default to
 qubits 1:nbits(op). Sequential brackets flatten; parallel groups remain intact.
 """
-▷(a::GateStep, b::GateStep) = GateSequence(vcat(_steps(a), _steps(b)))
+▷(a::GateStep,b::GateStep) = GateSequence(vcat(_steps(a),_steps(b)))
 
-#------------------------------------------------------------------------------
-"""Mathematical composition: `a ∘ b` executes `b` first, then `a`."""
-Base.:∘(a::GateStep, b::GateStep) = GateSequence(vcat(_steps(b), _steps(a)))
+#------------------------------------------------------------------------------#
+"""`a ∘ b`: execute b, then a (mathematical composition)."""
+Base.:∘(a::GateStep,b::GateStep) = GateSequence(vcat(_steps(b),_steps(a)))
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # A placed/circuit tensor product means independent, parallel branches.
 # Operator ⊗ Operator above retains ordinary Kronecker-matrix semantics.
 _branches(gp::GateParallel) = copy(gp.branches)
 _branches(x::Union{Operator,GateApplication,GateSequence}) = GateSequence[_sequence(x)]
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	a ⊗ b
 
 For placed gates/circuits, build a parallel group with disjoint qubit sets.
 For two unplaced Operators, ⊗ retains the ordinary Kronecker matrix product.
 """
-Base.kron(a::PlacedStep, b::GateStep) =
-	GateParallel(vcat(_branches(a), _branches(b)))
-Base.kron(a::Operator, b::PlacedStep) =
-	GateParallel(vcat(_branches(a), _branches(b)))
+Base.kron(a::PlacedStep,b::GateStep) = 
+	GateParallel(vcat(_branches(a),_branches(b)))
+Base.kron(a::Operator,b::PlacedStep) =
+	GateParallel(vcat(_branches(a),_branches(b)))
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
+# Circuit validation
+#------------------------------------------------------------------------------#
 """
-	apply!( ψ::State, op::Operator, targets)
+    _validate(step, nqubits; unitary=false)
 
-Apply an Operator to selected qubits of ψ, modifying ψ in place.
+Validate every gate placement in a circuit before execution.
+For density states, additionally require unitary operators.
 """
-function apply!( ψ::State, op::Operator, targets::AbstractVector{<:Integer})
-	isket(ψ) ||
-		throw(ArgumentError("Gate application requires a ket"))
+function _validate(ga::GateApplication, nqubits::Int; unitary::Bool=false)
+    targets = ga.targets
 
-	_apply_local!( amps(ψ), op.matrix, targets, nbits(ψ))
+    length(targets) == nbits(ga.op) ||
+        throw(DimensionMismatch("Operator width and targets differ"))
 
-	ψ
+    all(q -> 1 <= q <= nqubits, targets) ||
+        throw(BoundsError(1:nqubits, targets))
+
+    length(unique(targets)) == length(targets) ||
+        throw(ArgumentError("Target qubits must be distinct"))
+
+    if unitary && !isunitary(ga.op)
+        throw(ArgumentError("DensityState evolution requires unitary operators"))
+    end
+
+    nothing
 end
 
-#------------------------------------------------------------------------------
+function _validate(gs::GateSequence, nqubits::Int; unitary::Bool=false)
+    for step in gs.steps
+        _validate(step, nqubits; unitary=unitary)
+    end
+    nothing
+end
+
+function _validate(gp::GateParallel, nqubits::Int; unitary::Bool=false)
+    used = Set{Int}()
+
+    for branch in gp.branches
+        _validate(branch, nqubits; unitary=unitary)
+
+        qubits = _usedqubits(branch)
+
+        isempty(intersect(used, qubits)) ||
+            throw(ArgumentError("Parallel branches must use disjoint qubits"))
+
+        union!(used, qubits)
+    end
+
+    nothing
+end
+
+#------------------------------------------------------------------------------#
+# Circuit application ???
+#------------------------------------------------------------------------------#
 # _apply_local! is the core method of our algorithm. It implements a direct state-vector
 # gate application engine using the tensor-product structure of the computational basis.
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	_apply_local!(amplitudes, G, targets, nqubits)
 
@@ -309,200 +348,128 @@ function _apply_local!(
 	amplitudes
 end
 
-#------------------------------------------------------------------------------
 """
-	(op::Operator)( ψ::State, q::Int=1)
+	apply!( ψ::State, op::Operator, targets)
 
-Apply the Operator op to the State ψ at the q-th bit. Note that op is applied to ψ, and so
-cannot address more bits than are available in ψ: q+width-1 <= nbits(ψ). The argument q
-specifies the starting qubit index (1-based) for the application of the operator.
+Apply an Operator to selected qubits of ψ, modifying ψ in place.
 """
-function (op::Operator)( ψ::State, q::Int=1)
-	width = nbits(op)
-	1 <= q && q+width-1 <= nbits(ψ) ||
-		throw(BoundsError(1:nbits(ψ), q:(q+width-1)))
-
-	result = State(ψ.amp)
-	apply!( result, op, collect(q:q+width-1))
+function apply!(ψ::State,op::Operator,targets::AbstractVector{<:Integer})
+	isket(ψ) || throw(ArgumentError("Gate application requires a ket"))
+	_apply_local!(amps(ψ),op.matrix,targets,nbits(ψ))
+	ψ
+end
+function apply!(ρ::DensityState,op::Operator,targets::AbstractVector{<:Integer})
+	isunitary(op) || throw(ArgumentError("DensityState evolution requires a unitary operator"))
+	n = nbits(ρ)
+	t = Int.(targets)
+	length(t) == nbits(op) || throw(DimensionMismatch("Operator width and targets differ"))
+	all(q -> 1 <= q <= n,t) || throw(BoundsError(1:n,t))
+	length(unique(t)) == length(t) || throw(ArgumentError("Target qubits must be distinct"))
+	M = ρ.matrix
+	# Left multiplication Uρ: apply U independently to each column.
+	for col in axes(M,2)
+		_apply_local!(view(M,:,col),op.matrix,t,n)
+	end
+	# Right multiplication by U†: rows are stored as untransposed vectors,
+	# so the local matrix acting on each row is conj(U), not adjoint(U).
+	conjugate_gate = conj.(op.matrix)
+	for row in axes(M,1)
+		_apply_local!(view(M,row,:),conjugate_gate,t,n)
+	end
+	ρ
 end
 
-""" Invoke the Operator op on the State ψ using prevalidated GateApplication targets. """
-function (op::Operator)( ψ::State, targets::AbstractVector{<:Integer})
-	result = State(ψ.amp)
-	apply!( result, op, targets)
-end
-
-(op::Operator)(q::Int) = GateApplication(op, collect(q:q+nbits(op)-1))
-(op::Operator)(targets::AbstractVector{<:Integer}) = GateApplication(op, targets)
-
-#------------------------------------------------------------------------------
-""" Invoke an individual GateApplication on the State ψ. """
-function (ga::GateApplication)( ψ::State)
-	result = State(ψ.amp)
-	apply!( result, ga.op, ga.targets)
-end
-
-#------------------------------------------------------------------------------
-"""
-Apply a Gate-Sequence, -Application or -Parallel to the State ψ.
-"""
-function apply!(ψ::State, ga::GateApplication)
-	apply!(ψ, ga.op, ga.targets)
-end
-
-function apply!(ψ::State, gs::GateSequence)
+#------------------------------------------------------------------------------#
+# The private executor does not revalidate each step of a validated circuit.
+_execute!(state,ga::GateApplication) = apply!(state,ga.op,ga.targets)
+function _execute!(state,gs::GateSequence)
 	for step in gs.steps
-		apply!(ψ, step)
+		_execute!(state,step)
 	end
-	ψ
+	state
 end
 
-function apply!(ψ::State, gp::GateParallel)
+function _execute!(state,gp::GateParallel)
 	for branch in gp.branches
-		apply!(ψ, branch)
+		_execute!(state,branch)
 	end
-	ψ
+	state
 end
 
-#------------------------------------------------------------------------------
-"""Apply a circuit or parallel group without changing the original ket."""
+#------------------------------------------------------------------------------#
+function apply!(ψ::State,ga::GateApplication)
+	_validate(ga,nbits(ψ))
+	_execute!(ψ,ga)
+end
+function apply!(ρ::DensityState,ga::GateApplication)
+	_validate(ga,nbits(ρ);unitary=true)
+	_execute!(ρ,ga)
+end
+function apply!(ψ::State,c::Union{GateSequence,GateParallel})
+	isket(ψ) || throw(ArgumentError("Gate application requires a ket"))
+	_validate(c,nbits(ψ))
+	_execute!(ψ,c)
+end
+function apply!(ρ::DensityState,c::Union{GateSequence,GateParallel})
+	_validate(c,nbits(ρ);unitary=true)
+	_execute!(ρ,c)
+end
+
+#------------------------------------------------------------------------------#
+# Application of Circuits to States and Density States.
+#------------------------------------------------------------------------------#
+"""Non-mutating application retains the original call syntax."""
+function (op::Operator)(ψ::State,q::Int=1)
+	width = nbits(op)
+	1 <= q && q+width-1 <= nbits(ψ) || throw(BoundsError(1:nbits(ψ),q:(q+width-1)))
+	result = State(ψ.amp)
+	apply!(result,op,collect(q:q+width-1))
+end
+
+function (op::Operator)(ψ::State,targets::AbstractVector{<:Integer})
+	result = State(ψ.amp)
+	apply!(result,op,targets)
+end
+
+(op::Operator)(q::Int) = GateApplication(op,collect(q:q+nbits(op)-1))
+(op::Operator)(targets::AbstractVector{<:Integer}) = GateApplication(op,targets)
+
+function (ga::GateApplication)(ψ::State)
+	result = State(ψ.amp)
+	apply!(result,ga)
+end
+
 function (c::Union{GateSequence,GateParallel})(ψ::State)
 	result = State(ψ.amp)
-	apply!(result, c)
+	apply!(result,c)
 end
 
-#------------------------------------------------------------------------------
-# Applying Operators to DensityStates
-#------------------------------------------------------------------------------
-"""
-	apply!( ρ::DensityState, op::Operator, targets)
-
-Apply a local unitary operator to a DensityState in place.
-
-Implements ρ → UρU† without building U as a full-register structure.
-"""
-function apply!( ρ::DensityState, op::Operator, targets::AbstractVector{<:Integer}
-)
-	isunitary(op) ||
-		throw(ArgumentError(
-			"DensityState evolution requires a unitary operator"
-		))
-
-	nqubits = nbits(ρ)
-	targetqubits = Int.(targets)
-
-	# Validate placement before modifying the density matrix.
-	length(targetqubits) == nbits(op) ||
-		throw(DimensionMismatch("Operator width and targets differ"))
-
-	all(q -> 1 <= q <= nqubits, targetqubits) ||
-		throw(BoundsError(1:nqubits, targetqubits))
-
-	length(unique(targetqubits)) == length(targetqubits) ||
-		throw(ArgumentError("Target qubits must be distinct"))
-
-	M = ρ.matrix
-
-	# Left multiplication: ρ₁ = Uρ.
-	for col in axes( M, 2)
-		_apply_local!( view(M, :, col), op.matrix, targetqubits, nqubits)
-	end
-
-	# Right multiplication: ρ₂ = ρ₁U†.
-	conjugate_gate = conj.(op.matrix)
-
-	for row in axes( M, 1)
-		_apply_local!( view(M, row, :), conjugate_gate, targetqubits, nqubits)
-	end
-
-	ρ
+function (op::Operator)(ρ::DensityState,q::Int=1)
+	width = nbits(op)
+	1 <= q && q+width-1 <= nbits(ρ) || throw(BoundsError(1:nbits(ρ),q:(q+width-1)))
+	result = deepcopy(ρ)
+	apply!(result,op,collect(q:q+width-1))
 end
 
-#------------------------------------------------------------------------------
-function apply!( ρ::DensityState, ga::GateApplication)
-	apply!(ρ, ga.op, ga.targets)
+function (op::Operator)(ρ::DensityState,targets::AbstractVector{<:Integer})
+	result = deepcopy(ρ)
+	apply!(result,op,targets)
 end
 
-#------------------------------------------------------------------------------
-"""
-	apply!(ρ::DensityState, gs::GateSequence)
-
-Apply a sequential circuit to a DensityState in place.
-"""
-function apply!(ρ::DensityState, gs::GateSequence)
-	for step in gs.steps
-		apply!(ρ, step)
-	end
-
-	ρ
-end
-
-#------------------------------------------------------------------------------
-"""
-	apply!(ρ::DensityState, gp::GateParallel)
-
-Apply independent parallel branches to a DensityState in place.
-"""
-function apply!(ρ::DensityState, gp::GateParallel)
-	for branch in gp.branches
-		apply!(ρ, branch)
-	end
-
-	ρ
-end
-
-#------------------------------------------------------------------------------
-"""
-	(ga::GateApplication)( ρ::DensityState)
-
-Apply a placed gate to a DensityState, returning a new state.
-"""
 function (ga::GateApplication)(ρ::DensityState)
 	result = deepcopy(ρ)
-	apply!(result, ga.op, ga.targets)
+	apply!(result,ga)
 end
 
-#------------------------------------------------------------------------------
-"""
-	(op::Operator)( ρ::DensityState, q::Int=1)
-
-Apply a unitary Operator to a DensityState, returning a new state.
-"""
-function (op::Operator)( ρ::DensityState, q::Int=1)
-	width = nbits(op)
-
-	1 <= q && q+width-1 <= nbits(ρ) ||
-		throw(BoundsError(1:nbits(ρ), q:(q+width-1)))
-
-	result = deepcopy(ρ)
-	apply!(result, op, collect(q:q+width-1))
-end
-
-#------------------------------------------------------------------------------
-"""
-	(op::Operator)( ρ::DensityState, targets)
-
-Apply a unitary Operator to specified qubits of a DensityState.
-"""
-function (op::Operator)( ρ::DensityState, targets::AbstractVector{<:Integer})
-	result = deepcopy(ρ)
-	apply!(result, op, targets)
-end
-
-#------------------------------------------------------------------------------
-"""
-Apply a sequential or parallel circuit to a DensityState, returning a new DensityState.
-"""
 function (c::Union{GateSequence,GateParallel})(ρ::DensityState)
 	result = deepcopy(ρ)
-
-	apply!(result, c)
+	apply!(result,c)
 end
 
 #==============================================================================#
 # Single-qubit (and so local) gates. local operators may be composed directly without
 # placement. Their multiplication retains conventional matrix algebra: A*B acts B first.
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 g_Id()		= Operator(Matrix{ComplexF64}(I,2,2))		# Identity gate
 g_X()		= Operator([0 1; 1 0])						# X gate (NOT)
 g_Y()		= Operator([0 -im; im 0])					# Y gate
@@ -513,35 +480,34 @@ const s_x	= g_X()										# Pauli X
 const s_y	= g_Y()										# Pauli Y
 const s_z	= g_Z()										# Pauli Z
 
-#------------------------------------------------------------------------------
-# Local rotations
-function rotation(axis::AbstractVector{<:Real}, θ::Real)
+#------------------------------------------------------------------------------#
+# Local rotations ???
+function rotation(axis::AbstractVector{<:Real},θ::Real)
 	length(axis)==3 && isapprox(sum(abs2,axis),1;atol=1e-10) ||
 		throw(ArgumentError("Rotation axis must be a real unit 3-vector"))
 
 	σ = axis[1]*s_x.matrix + axis[2]*s_y.matrix + axis[3]*s_z.matrix
-	Operator(
-		(cos(θ/2) * Matrix{ComplexF64}(I,2,2)) - (im*sin(θ/2) * σ)
-	)
+
+	Operator(cos(θ/2)*Matrix{ComplexF64}(I,2,2) - im*sin(θ/2)*σ)
 end
-"Anticlockwise rotation about the X-axis by angle θ (in radians)."
-g_Rx( θ::Real=π/2) = rotation( [1.0,0,0], θ)
-"Anticlockwise rotation about the Y-axis by angle θ (in radians)."
-g_Ry( θ::Real=π/2) = rotation( [0.0,1,0], θ)
-"Anticlockwise rotation about the Z-axis by angle θ (in radians)."
-g_Rz( θ::Real=π/2) = rotation( [0.0,0,1], θ)
+"Anticlockwise rotation about the x-axis by θ radians."
+g_Rx(θ::Real=π/2) = rotation([1.0,0,0],θ)
+"Anticlockwise rotation about the y-axis by θ radians."
+g_Ry(θ::Real=π/2) = rotation([0.0,1,0],θ)
+"Anticlockwise rotation about the z-axis by θ radians."
+g_Rz(θ::Real=π/2) = rotation([0.0,0,1],θ)
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 "Local, two-qubit SWAP gate. Swaps the states of two adjacent qubits."
-g_Swap() = Operator( ComplexF64[1 0 0 0; 0 0 1 0; 0 1 0 0; 0 0 0 1])
+g_Swap() = Operator(ComplexF64[1 0 0 0;0 0 1 0;0 1 0 0;0 0 0 1])
 "Nonlocal, placed SWAP gate. Swaps the states of any two distinct qubits."
-g_Swap( qbx1::Int, qbx2::Int) = GateApplication( g_Swap(), [qbx1,qbx2])
+g_Swap(q1::Int,q2::Int) = GateApplication(g_Swap(),[q1,q2])
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # Non-locally controlled gates
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Construct a controlled local matrix, activated by control bit 1 or 0."""
-function _controlled_matrix( op::Operator; onzero::Bool=false)
+function _controlled_matrix(op::Operator;onzero::Bool=false)
 	d = size(op,1)
 	M = zeros(ComplexF64,2d,2d)
 	if onzero
@@ -555,20 +521,20 @@ function _controlled_matrix( op::Operator; onzero::Bool=false)
 	Operator(M)
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Single-bit controlled local operator."""
-function ctrl( control::Int, target::Int, op::Operator)
-	nbits(op)==1 || throw(ArgumentError(
-		"Use ctrl(control, targets, op) for multi-qubit targets"))
+function ctrl(control::Int,target::Int,op::Operator)
+	nbits(op)==1 || throw(ArgumentError("
+		Use ctrl(control, targets, op) for multi-qubit targets"))
 
-	GateApplication( _controlled_matrix(op), [control,target])
+	GateApplication(_controlled_matrix(op),[control,target])
 end
 
 """Multi-bit controlled local operator. targets are ordered, not sorted"""
-ctrl( control::Int, targets::AbstractVector{<:Integer}, op::Operator) =
-	GateApplication( _controlled_matrix(op), [[control]; Int.(targets)] )
+ctrl(control::Int,targets::AbstractVector{<:Integer},op::Operator) =
+	GateApplication(_controlled_matrix(op),[[control];Int.(targets)])
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Controlled NOT gate"""
 c_Not( control::Int=1, target::Int=2) = ctrl( control, target, g_X())
 
@@ -584,65 +550,62 @@ const g_Toffoli = cc_Not
 
 #==============================================================================#
 # Represent placed, multi-bit Operator as a densely filled matrix operator.
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 Return the full 2^n × 2^n matrix operator of a AbstractCircuitStep acting on an n-qubit
 register. Note: Dense matrices are for inspection, not large-register simulation.
 """
-function matrix(c::AbstractCircuitStep, n::Int=nbits(c))
+function matrix(c::AbstractCircuitStep,n::Int=nbits(c))
 	n >= 1 && nbits(c) <= n || throw(ArgumentError("Register too small"))
 
 	d = 1 << n
-	M = Matrix{ComplexF64}(undef, d, d)
+	M = Matrix{ComplexF64}(undef,d,d)
 	for j in 1:d
 		M[:,j] = amps(c(basis(n,j)))
 	end
 
 	Operator(M)
 end
-
 matrix(op::Operator) = op.matrix
 
 #==============================================================================#
 # Display methods
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	string( op::Operator)
 
 Represent the Operator op as a String.
 """
-function Base.string( op::Operator)
-	string( nbits(op), "-qubit Operator:\n", @invoke Base.string( op::Tensor))
+function Base.string(op::Operator)
+	string(nbits(op),"-qubit Operator:\n",@invoke Base.string(op::Tensor))
 end
-Base.String( op::Operator) = string(op)
+Base.String(op::Operator) = string(op)
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	Base.show( io::IO, op::Operator)
 
 Display the given Operator op in single-line format.
 """
-function Base.show( io::IO, op::Operator)
-	print( io, string(op))
-end
-Base.show(io::IO, ga::GateApplication)	= print( io, "GateApplication(", ga.targets, ")")
-Base.show(io::IO, gs::GateSequence)		= print( io, "GateSequence(", length(gs.steps), " steps)")
-Base.show(io::IO, gp::GateParallel)		= print( io, "GateParallel(", length(gp.branches), " branches)")
+Base.show( io::IO, op::Operator)		= print(io,string(op))
+Base.show( io::IO, ga::GateApplication)	= print(io,"GateApplication(",ga.targets,")")
+Base.show( io::IO, gs::GateSequence)	= print(io,"GateSequence(",length(gs.steps)," steps)")
+Base.show( io::IO, gp::GateParallel)	= print(io,"GateParallel(",length(gp.branches)," branches)")
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	Base.show( io::IO, ::MIME"text/plain", op::Operator)
 
 Display the Operator op in verbose format.
 """
-function Base.show( io::IO, ::MIME"text/plain", op::Operator)
-	print( io, nbits(op), "-qubit Operator: ")
-	@invoke Base.show( io, MIME("text/plain"), op::Tensor)
+function Base.show(io::IO,::MIME"text/plain",op::Operator)
+	print(io,nbits(op),"-qubit Operator: ")
+	@invoke Base.show(io,MIME("text/plain"),op::Tensor)
 end
 
-#=============================================================================#
+#==============================================================================#
 # Demonstrate and test methods
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	demo()
 
@@ -717,49 +680,33 @@ function demo()
 	println("Equal measurement probabilities, different coherences.")
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	spin_demo()
 
 Demonstrate how the three Pauli matrices generate spatial rotations.
 """
 function spin_demo()
-	bloch(ψ) = [
-		real(amps(ψ)' * σ.matrix * amps(ψ))
-		for σ in (s_x, s_y, s_z)
-	]
+	bloch(ψ) = [real(amps(ψ)'*σ.matrix*amps(ψ)) for σ in (s_x,s_y,s_z)]
+	ψz = OFF
+	ψx = normalise(OFF+ON)
 
-	ψz = OFF                    # Initial Bloch vector (0,0,1)
-	ψx = normalise(OFF + ON)    # Initial Bloch vector (1,0,0)
-
-	for (axis, σ, gate, ψ) in (
-		("X", s_x, g_Rx, ψz),
-		("Y", s_y, g_Ry, ψz),
-		("Z", s_z, g_Rz, ψx)
-	)
-		println("\nPauli $axis generates rotations about the $axis-axis:")
+	for (axis,σ,gate,ψ) in (("X",s_x,g_Rx,ψz),("Y",s_y,g_Ry,ψz),("Z",s_z,g_Rz,ψx))
+		println( "\nPauli $axis generates rotations about the $axis-axis:")
 		display(σ)
-
-		println("Initial Bloch vector: ", round.(bloch(ψ); digits=3))
-
-		for (angle, θ) in ((90, π/2), (180, π))
-			rotated = gate(θ)(ψ)
-			println( rpad("  $(angle)°:", 9), round.(bloch(rotated); digits=3))
+		println( "Initial Bloch vector: ",round.(bloch(ψ);digits=3))
+		for (angle,θ) in ((90,π/2),(180,π))
+			println(rpad("  $(angle)°:",9),round.(bloch(gate(θ)(ψ));digits=3))
 		end
 	end
 end
 
-#------------------------------------------------------------------------------
-"""
-	test()
-
-Test local gates, arbitrary placement, sequential and parallel circuits,
-matrix representations, projectors, and DensityState evolution.
-"""
+#------------------------------------------------------------------------------#
+"""Test gates, composition, circuits, and pure/mixed state evolution."""
 function test()
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	# Pure-state gate application
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	@assert isclose(g_X()(off(3),1), bitket("100"))
 	@assert isclose(g_X()(off(3),2), bitket("010"))
 	@assert isclose(g_X()(off(3),3), bitket("001"))
@@ -784,9 +731,9 @@ function test()
 		1; atol=1e-10
 	)
 
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	# Composition and matrix representations
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	a = g_H()
 	b = g_X()
 	c = c_Not(1,3)
@@ -805,9 +752,9 @@ function test()
 		atol=1e-10
 	)
 
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	# Parallel circuits
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	p = g_H()(1) ⊗ g_X()(3)
 
 	@assert p isa GateParallel
@@ -842,18 +789,18 @@ function test()
 	end
 	@assert overlap_rejected
 
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	# Projectors
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	P = projector(OFF)
 
 	@assert ishermitian(P)
 	@assert isclose(P*P, P)
 	@assert isapprox(trace(P), 1; atol=1e-10)
 
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	# DensityState: consistency with pure-state evolution
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	ψ = normalise(ket([1,2,3,4,5,6,7,8]))
 	ρ = DensityState(ψ)
 
@@ -874,18 +821,18 @@ function test()
 		)
 	end
 
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	# DensityState: trace and purity preservation
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	ρ = mixture([OFF,ON], [0.3,0.7])
 	ρ1 = g_H()(ρ)
 
 	@assert isapprox(tr(ρ1.matrix), 1; atol=1e-10)
 	@assert isapprox(purity(ρ1), purity(ρ); atol=1e-10)
 
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	# DensityState: maximally mixed state
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	ρ = mixture([OFF,ON], [0.5,0.5])
 
 	for op in (g_H(), g_X(), g_Y(), g_Rz(π/3))
@@ -896,9 +843,9 @@ function test()
 		)
 	end
 
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	# DensityState: sequential and parallel circuits
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	ψ = bitket("000")
 	ρ = DensityState(ψ)
 
@@ -916,9 +863,9 @@ function test()
 		atol=1e-10
 	)
 
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	# DensityState: in-place and non-mutating execution
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	ρ = DensityState(OFF)
 	original = copy(ρ.matrix)
 
@@ -944,9 +891,9 @@ function test()
 		atol=1e-10
 	)
 
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	# DensityState: reject non-unitary evolution
-	#------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 	ρ = DensityState(OFF)
 	P = projector(OFF)
 
@@ -960,8 +907,59 @@ function test()
 
 	@assert rejected
 
+#------------------------------------------------------------------------------#
+	# Independent check against explicit UρU†, including reversed target order.
+#------------------------------------------------------------------------------#
+	ψ = normalise(ket(ComplexF64[1,2im,3,4,5im,6,7,8]))
+	ρ = DensityState(ψ)
+
+	for gate in (c_Not(1,3),c_Not(3,1),g_Swap(1,3),g_Swap(3,1))
+		U = matrix(gate,3).matrix
+		@assert isapprox(gate(ρ).matrix,U*ρ.matrix*U';atol=1e-10)
+	end
+
+#------------------------------------------------------------------------------#
+	# Mixed entangled state: trace, purity and Hermiticity are preserved.
+#------------------------------------------------------------------------------#
+	bell = c_Not(1,2)(g_H()(1)(bitket("00")))
+	mixed = mixture([bell,bitket("01")],[0.6,0.4])
+	c2 = g_Rx(π/3)(2) ▷ c_Not(2,1)
+	U = matrix(c2,2).matrix
+	evolved = c2(mixed)
+	@assert isapprox(evolved.matrix,U*mixed.matrix*U';atol=1e-10)
+	@assert isapprox(tr(evolved.matrix),tr(mixed.matrix);atol=1e-10)
+	@assert isapprox(purity(evolved),purity(mixed);atol=1e-10)
+	@assert isapprox(evolved.matrix,evolved.matrix';atol=1e-10)
+
+#------------------------------------------------------------------------------#
+	# Pre-validation prevents partial mutation if a later gate is invalid.
+#------------------------------------------------------------------------------#
+	ρ = DensityState(bitket("00"))
+	original = copy(ρ.matrix)
+	rejected = false
+	try
+		apply!(ρ,g_H()(1) ▷ g_X()(3))
+	catch err
+		err isa BoundsError || rethrow()
+		rejected = true
+	end
+	@assert rejected && ρ.matrix == original
+	
+	rejected = false
+	try
+		apply!(ρ,g_H()(1) ▷ projector(OFF)(2))
+	catch err
+		err isa ArgumentError || rethrow()
+		rejected = true
+	end
+	@assert rejected && ρ.matrix == original
+
+	ρ = mixture([bitket("00"),bitket("11")],[0.25,0.75])
+	parallel = g_H()(1) ⊗ g_Ry(π/3)(2)
+	U = matrix(parallel,2).matrix
+	@assert isapprox(parallel(ρ).matrix,U*ρ.matrix*U';atol=1e-10)
+
 	println("Operators.test(): all checks passed")
 	true
 end
-
 end # module Operators

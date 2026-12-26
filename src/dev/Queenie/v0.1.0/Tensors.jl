@@ -5,15 +5,15 @@
 #==============================================================================#
 module Tensors
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # Exports
-#------------------------------------------------------------------------------
-export Tensor, ⊗, ↑, kpow, ident, isclose, ishermitian, isunitary, ispermutation
+#------------------------------------------------------------------------------#
+export	Tensor, ⊗, ↑, kpow, ident, isclose, ishermitian, isunitary, ispermutation
 
 # Re-export Euler:
-export format_complex, pretty, PrettyComplex, fc, cisangle, polar, rotate,
-		phase, amplitude2, interference, arrow, addition_path,
-		multiplication_path, unitcircle
+export	format_complex, pretty, PrettyComplex, fc, cisangle, polar, rotate,
+	phase, amplitude2, interference, arrow, addition_path,
+	multiplication_path, unitcircle
 
 using LinearAlgebra
 # Euler is a standalone sibling module, loaded here for existing callers.
@@ -39,7 +39,7 @@ abstract type Tensor{T,N} <: AbstractArray{T,N} end
 """Tensor (Kronecker) product."""
 const ⊗ = Base.kron
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Kronecker power, with `T ↑ 0 == 1`."""
 function kpow(T::AbstractArray, d::Integer)
 	d < 0 && throw(ArgumentError("Kronecker power must be non-negative."))
@@ -58,13 +58,13 @@ const ↑ = kpow
 
 #==============================================================================#
 # Matrix utilities
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Approximate equality test."""
 function isclose(T::Union{AbstractArray,Number}, U::Union{AbstractArray,Number}, tol::Float64=1e-6)
 	all(abs.(T .- U) .< tol)
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	ident(d=1)
 
@@ -85,7 +85,7 @@ function ident(d::Int=1)
 	I2 ↑ d
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Test whether T is Hermitian."""
 function ishermitian(T)
 	m,n = size(T)
@@ -94,7 +94,7 @@ function ishermitian(T)
 	isclose(adjoint(T), T)
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Test whether T is unitary."""
 function isunitary(T)
 	m,n = size(T)
@@ -103,7 +103,7 @@ function isunitary(T)
 	isclose(adjoint(T)*T, Matrix(I,m,m))
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Test whether T is a permutation matrix."""
 function ispermutation(T)
 	m,n = size(T)
@@ -141,20 +141,20 @@ function _tensor_strings(T)
 	entries, maxwidth
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Return an AbstractArray as a prettily formatted string."""
 function pretty(AA)
 	entries, width = _tensor_strings(AA)
 	_pretty_entries(entries, width)
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function _pretty_entries(entries::AbstractArray{String,1}, width)
 	row = [lpad(s, width + DISPLAY_PAD) for s in entries]
 	join(row)
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function _pretty_entries(entries::AbstractArray{String,N}, width) where N
 	slices = String[]
 	for i in axes(entries,1)
@@ -163,13 +163,13 @@ function _pretty_entries(entries::AbstractArray{String,N}, width) where N
 	join(slices, "\n")
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function _compact_tensor(T)
 	entries, _ = _tensor_strings(T)
 	_compact_entries(entries)
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 _compact_entries(entries::AbstractArray{String,1}) = join(entries, " ")
 function _compact_entries(entries::AbstractArray{String,N}) where N
 	parts = String[]
@@ -179,10 +179,10 @@ function _compact_entries(entries::AbstractArray{String,N}) where N
 	"[" * join(parts, "; ") * "]"
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 Base.string(T::Tensor) = _compact_tensor(T)
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	show( io, Tensor)
 
@@ -192,7 +192,7 @@ function Base.show(io::IO, T::Tensor)
 	println(io, _compact_tensor(T))
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	show( io, ::MIME"text/plain", Tensor)
 

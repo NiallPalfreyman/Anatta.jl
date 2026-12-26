@@ -8,7 +8,7 @@ using GLMakie
 include("Tensors.jl")
 using .Tensors
 
-export show_transformation
+export	show_transformation
 
 #==============================================================================#
 # Geometric curves: each curve is a 2 x N matrix of Cartesian coordinates.
@@ -30,7 +30,7 @@ end
 
 points(P) = [Point2f(Float32(P[1,j]), Float32(P[2,j])) for j in axes(P,2)]
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Draw a coordinate grid, basis vectors and Yummy transformed by A."""
 function draw_transformation!(ax, A, features)
 	for c in -2:0.5:2
@@ -47,7 +47,7 @@ function draw_transformation!(ax, A, features)
 	end
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	show_transformation(A; title="Matrix transformation")
 

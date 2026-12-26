@@ -6,9 +6,9 @@
 module Euler
 
 # Externally callable symbols of the Euler module:
-export format_complex, pretty, PrettyComplex, fc, cisangle, polar, rotate,
-	   phase, amplitude2, interference, arrow, addition_path,
-	   multiplication_path, unitcircle
+export	format_complex, pretty, PrettyComplex, fc, cisangle, polar, rotate,
+	phase, amplitude2, interference, arrow, addition_path,
+	multiplication_path, unitcircle
 
 using Printf: @sprintf
 
@@ -21,10 +21,10 @@ const DISPLAY_DIGITS = 3
 # Module methods
 #==============================================================================#
 # Number formatting
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # _format_real: Values sufficiently close to zero are suppressed and returned as "";
 # Values sufficiently close to an integer are displayed as integers.
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function _format_real( x::Real, digits::Integer)
 	tol = 0.5 * 10.0^(-digits)
 	abs(x) < tol && return ""
@@ -37,7 +37,7 @@ function _format_real( x::Real, digits::Integer)
 	@sprintf( "%.*f", digits, x)
 end
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """    format_complex( z::Number; digits=3)
 
 Compact human-readable Cartesian form. Values rounding to zero are omitted;
@@ -64,7 +64,11 @@ function format_complex( z::Number; digits::Integer=DISPLAY_DIGITS)
 	re * "+" * im * "im"
 end
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
+
+#------------------------------------------------------------------------------#
+# PrettyComplex: display-only representation and its methods
+#------------------------------------------------------------------------------#
 """    PrettyComplex
 
 Display-only wrapper; `z` remains an ordinary number for calculations.
@@ -87,33 +91,33 @@ Base.show( io::IO, p::PrettyComplex) = print(io, format_complex(p.value; digits=
 Base.show( io::IO, ::MIME"text/plain", p::PrettyComplex) = show(io, p)
 const fc = format_complex
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Unit complex number exp(im*theta), with theta in radians."""
 cisangle( theta::Real) = cis(theta)
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Complex number of magnitude r >= 0 and angle theta (radians)."""
 function polar(r::Real, theta::Real)
 	r >= 0 || throw(ArgumentError("magnitude must be nonnegative"))
 	r * cisangle(theta)
 end
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Anticlockwise rotation through theta radians."""
 rotate(z::Number, theta::Real) = z * cisangle(theta)
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Principal phase of nonzero z in radians."""
 function phase(z::Number)
 	iszero(z) && throw(DomainError(z, "zero has no defined phase"))
 	angle(z)
 end
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Squared modulus; a probability only in the appropriate normalised context."""
 amplitude2(z::Number) = abs2(z)
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Coherent sum and squared modulus (not necessarily a probability)."""
 function interference(a::Number, b::Number)
 	amplitude = a + b
@@ -122,22 +126,22 @@ end
 
 #==============================================================================#
 # Backend-neutral coordinates, suitable for future spatial complex fields.
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 _point( z::Number) = (Float64(real(z)), Float64(imag(z)))
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 arrow( z::Number; origin::Number=0im) = (; start=_point(origin), stop=_point(origin+z))
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 addition_path( a::Number, b::Number) =
 	(; first=arrow(a), second=arrow(b; origin=a), result=arrow(a+b))
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 multiplication_path( a::Number, b::Number) =
 	(; first=arrow(a), factor=arrow(b), result=arrow(a*b),
 		magnitude_product=abs(a)*abs(b), angle_sum=angle(a)+angle(b))
 
-#-----------------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function unitcircle(; samples::Integer=181)
 	samples >= 3 || throw(ArgumentError("samples must be at least 3"))
 	

@@ -13,12 +13,12 @@ include("Tensors.jl")
 using .Tensors
 import .Tensors: pretty
 
-export State, DensityState, ket, bra, qubit, basis, bitket, off, on, OFF, ON,
-	   isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
-	   density, mixture, purity, partialtrace, probability, prob, phase, proborder,
-	   bitindex, bitstring, decindex, basislabel, tensorview, statefromtensor
-export Tensor, ⊗, ↑, kpow, ident, isclose, format_complex, pretty,
-	   ishermitian, isunitary, ispermutation
+export	State, DensityState, ket, bra, qubit, basis, bitket, off, on, OFF, ON,
+	isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
+	density, mixture, purity, partialtrace, probability, prob, phase, proborder,
+	bitindex, bitstring, decindex, basislabel, tensorview, statefromtensor
+export	Tensor, ⊗, ↑, kpow, ident, isclose, format_complex, pretty,
+	ishermitian, isunitary, ispermutation
 
 const BitIndex = AbstractVector{Bool}
 
@@ -41,13 +41,13 @@ function bitindex(s::AbstractString)
 end
 bitindex(b::BitIndex) = BitVector(b)
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """bitstring: render bits, or a 1-based index with an explicit width."""
 bitstring(b::BitIndex) = join(Int.(b))
 bitstring(s::AbstractString) = bitstring(bitindex(s))
 bitstring(i::Integer, n::Integer) = bitstring(bitindex(i, n))
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """decindex: convert bits to their Julia 1-based decimal amplitude index."""
 function decindex(b::BitIndex)
 	!isempty(b) || throw(ArgumentError("Bit vector cannot be empty"))
@@ -61,7 +61,7 @@ function decindex(b::BitIndex)
 end
 decindex(s::AbstractString) = decindex(bitindex(s))
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """basislabel: format |decimal:binary⟩ with a 1-based decimal index."""
 basislabel(b::BitIndex) = "|$(decindex(b)):$(bitstring(b))⟩"
 basislabel(s::AbstractString) = basislabel(bitindex(s))
@@ -84,7 +84,7 @@ struct State <: Tensor{ComplexF64,2}
 	end
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 Base.IndexStyle(::Type{State}) = IndexCartesian()
 Base.size(s::State) = size(s.amp)
 Base.axes(s::State) = axes(s.amp)
@@ -92,7 +92,7 @@ Base.length(s::State) = length(s.amp)
 Base.setindex!(s::State, value, i::Integer) = (s.amp[i] = value)
 Base.setindex!(s::State, value, i::Integer, j::Integer) = (s.amp[i, j] = value)
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function Base.getindex(s::State, b::BitIndex)
 	length(b) == nbits(s) || throw(DimensionMismatch("Expected $(nbits(s)) bits"))
 	s[decindex(b)]
@@ -101,7 +101,7 @@ Base.getindex(s::State, i::Integer) = s.amp[i]
 Base.getindex(s::State, i::Integer, j::Integer) = s.amp[i, j]
 Base.getindex(s::State, b::AbstractString) = s[bitindex(b)]
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 nbits(s::State) = trailing_zeros(length(s))
 isket(s::State) = size(s, 2) == 1
 isbra(s::State) = size(s, 1) == 1 && size(s, 2) > 1
@@ -118,7 +118,7 @@ function ket(n::Int=1)
 	normalise(ket(randn(ComplexF64, 1 << n)))
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 bra(a::AbstractArray) = State(reshape(collect(a), 1, :))
 bra(a::Tuple) = bra(collect(a))
 bra(a::Number, b::Number, rest::Number...) = bra([a, b, rest...])
@@ -127,7 +127,7 @@ function bra(n::Int=1)
 	normalise(bra(randn(ComplexF64, 1 << n)))
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function qubit(alpha::Number, beta=nothing)
 	if beta === nothing
 		p = abs2(alpha)
@@ -149,7 +149,7 @@ function qubit(; alpha=nothing, beta=nothing, α=nothing, β=nothing)
 	qubit(alpha, beta)
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function basis(n::Int, i::Integer)
 	n >= 1 || throw(ArgumentError("Number of qubits must be positive"))
 	1 <= i <= (big(1) << n) || throw(ArgumentError("Invalid basis index"))
@@ -162,13 +162,13 @@ function basis(n::Int=1)
 	basis(n, rand(1:(1 << n)))
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 off(n::Int=1) = basis(n, 1)
 on(n::Int=1) = basis(n, 1 << n)
 const OFF = off(1)
 const ON = on(1)
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 bitket(b::BitIndex) = basis(length(b), decindex(b))
 bitket(s::AbstractString) = bitket(bitindex(s))
 bitket(i::Integer, n::Integer) = basis(Int(n), i)
@@ -213,13 +213,15 @@ function tensorview(s::State)
 	PermutedDimsArray(reshape(amps(s), ntuple(_ -> 2, n)), reverse(1:n))
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """statefromtensor(t): convert an MSB-first (2,2,...) tensor to a ket."""
 function statefromtensor(t::AbstractArray)
 	n = ndims(t)
 	n >= 1 && all(==(2), size(t)) ||
 		throw(DimensionMismatch("Expected a tensor of size (2,2,...)"))
+
 	reordered = PermutedDimsArray(t, reverse(1:n))
+	
 	ket(vec(ComplexF64.(reordered)))
 end
 
@@ -246,7 +248,7 @@ end
 Base.adjoint(s::State) = State(Matrix(adjoint(s.amp)))
 Base.kron(a::State, b::State) = State(kron(a.amp, b.amp))
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
 	density(s)
 	
@@ -282,14 +284,14 @@ struct DensityState <: Tensor{ComplexF64,2}
 	end
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 Base.IndexStyle(::Type{DensityState}) = IndexCartesian()
 Base.size(ρ::DensityState) = size(ρ.matrix)
 Base.axes(ρ::DensityState) = axes(ρ.matrix)
 Base.getindex(ρ::DensityState,i::Integer,j::Integer) = ρ.matrix[i,j]
 nbits(ρ::DensityState) = trailing_zeros(size(ρ,1))
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function DensityState( s::State)
 	isket(s) || throw(ArgumentError("DensityState requires a ket"))
 	v = amps(s)
@@ -299,7 +301,7 @@ function DensityState( s::State)
 	DensityState(v*v'/total)
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function mixture( states::AbstractVector{<:State}, weights::AbstractVector{<:Real})
 	!isempty(states) && length(states) == length(weights) ||
 		throw(ArgumentError("States and weights must have equal nonzero lengths"))
@@ -324,7 +326,7 @@ purity( ρ::DensityState) = real( tr(ρ.matrix*ρ.matrix))
 #==============================================================================#
 # Partial traces: reduce a density operator by discarding selected qubits.
 # Qubit 1 is the most significant bit.
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
     partialtrace(ρ::DensityState, qubit::Integer)
 
@@ -364,7 +366,7 @@ function partialtrace( ρ::DensityState, qubit::Integer)
     DensityState(result)
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
     partialtrace(ρ::DensityState, qubits::AbstractVector{<:Integer})
 
@@ -398,7 +400,7 @@ function Base.string( s::State)
 	"$(isket(s) ? "ket" : "bra")-State{$(nbits(s))} "*string(format_complex.(s.amp))
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function Base.show( io::IO, ::MIME"text/plain", s::State)
 	println( io, "$(nbits(s))-qubit ", isket(s) ? "ket" : "bra"," state:")
 	for i in 1:length(s)
@@ -412,7 +414,7 @@ end
 
 Base.show( io::IO, s::State) = print(io,string(s))
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function Base.show( io::IO, ::MIME"text/plain", ρ::DensityState)
 	println( io, "$(nbits(ρ))-qubit DensityState:")
 	@invoke Base.show( io, MIME("text/plain"), ρ::Tensor)
@@ -528,7 +530,7 @@ function demo()
 	println( "subsystem without access to the other.")
 end
 
-#-------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 "Perform comprehensive tests on States"
 function test()
 	@assert bitindex(5, 3) == BitVector([1,0,0])

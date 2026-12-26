@@ -12,7 +12,7 @@ using .Operators: State, Operator, GateApplication, GateSequence, GateParallel,
                   g_X, g_Y, g_Z, g_H, g_Rx, g_Ry, g_Rz, g_Swap,
                   c_Not, c_Not0, cc_Not, g_Id, isclose, ⊗, ▷
 
-export bloch, show_bloch, show_rotation, show_circuit
+export	bloch, show_bloch, show_rotation, show_circuit
 
 #==============================================================================#
 # Bloch geometry
@@ -28,7 +28,7 @@ end
 dot2(v, w) = sum(conj.(v) .* w)
 point3(v) = Point3f(Float32(v[1]), Float32(v[2]), Float32(v[3]))
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function sphere!(ax)
     ts = range(0, 2pi; length=121)
     for z in (-0.75, -0.5, 0.0, 0.5, 0.75)
@@ -50,7 +50,7 @@ function vector!(ax, v; color=:crimson, width=5)
     scatter!(ax, [point3(v)]; color, markersize=15)
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Draw the Bloch sphere and Bloch vector of a one-qubit pure state."""
 function show_bloch(psi::State)
     b = bloch(psi)
@@ -62,7 +62,7 @@ function show_bloch(psi::State)
     fig
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
     show_rotation(axis::Symbol, theta::Real)
 
@@ -111,7 +111,7 @@ function gate_label(op::Operator)
     "U"
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # Return (column, GateApplication) pairs and number of occupied columns.
 function circuit_layout(ga::GateApplication)
     [(1,ga)], 1
@@ -140,7 +140,7 @@ function circuit_layout(gp::GateParallel)
     entries, width
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # Identify the standard controlled-X and SWAP patterns without altering Operator.
 function kind(ga::GateApplication)
     op = ga.op
@@ -154,14 +154,14 @@ function kind(ga::GateApplication)
     :box
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 function box!(ax, x, y, name)
     poly!(ax, Rect2f(x-0.31,y-0.28,0.62,0.56); color=:aliceblue,
           strokecolor=:steelblue, strokewidth=2)
     text!(ax, x,y; text=name, align=(:center,:center), fontsize=17, color=:black)
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """
     show_circuit(c; n=nbits(c))
 

@@ -6,11 +6,11 @@
 #==============================================================================#
 module EulerGraphics
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 # Exports
-#------------------------------------------------------------------------------
-export argand, show_addition, show_multiplication, show_euler,
-	   show_interference, complex_field
+#------------------------------------------------------------------------------#
+export	argand, show_addition, show_multiplication, show_euler,
+	show_interference, complex_field
 
 using GLMakie
 include( "Euler.jl")
@@ -31,7 +31,7 @@ function plane( title, radius)
 	fig, ax
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Draw an arrow from origin to z."""
 function vector!( ax, z; origin=0im, color=:royalblue)
 	x,y = Float64(real(origin)),Float64(imag(origin))
@@ -40,7 +40,7 @@ function vector!( ax, z; origin=0im, color=:royalblue)
 	arrows!(ax, [Point2f(x,y)], [Vec2f(dx,dy)]; color, arrowsize=15)
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Represent z as an arrow in the Argand diagram."""
 function argand( z::Number)
 	fig,ax = plane("Complex number: $(pretty(z))", max(1.2,1.2*abs(z)))
@@ -48,7 +48,7 @@ function argand( z::Number)
 	fig
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Represent complex addition as vector addition."""
 function show_addition( a::Number,b::Number)
 	fig,ax = plane("Addition: a + b", max(1.2,1.2*maximum(abs,(a,b,a+b))))
@@ -60,7 +60,7 @@ function show_addition( a::Number,b::Number)
 	fig
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Represent complex multiplication as vector transformation."""
 function show_multiplication( a::Number,b::Number)
 	fig,ax = plane("Multiplication: ab", max(1.2,1.2*maximum(abs,(a,b,a*b))))
@@ -72,7 +72,7 @@ function show_multiplication( a::Number,b::Number)
 	fig
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Represent Euler's formula as vector rotation."""
 function show_euler( theta::Real)
 	fig,ax = plane("Euler's formula: θ = $(round(theta;digits=3)) rad", 1.2)
@@ -84,7 +84,7 @@ function show_euler( theta::Real)
 	fig
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """Illustrate interference through complex-amplitude addition."""
 function show_interference( a::Number, b::Number)
 	fig,ax = plane("Interference: |a+b|² = $(round(abs2(a+b);digits=3))",
@@ -97,7 +97,7 @@ function show_interference( a::Number, b::Number)
 	fig
 end
 
-#------------------------------------------------------------------------------
+#------------------------------------------------------------------------------#
 """    complex_field( xs, ys, values; representation=:phase)
 
 Display a sampled 2D classical complex field. `values[i,j]` corresponds to
