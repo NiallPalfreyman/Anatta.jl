@@ -1,157 +1,213 @@
 #==============================================================================#
-# EulerGraphics.jl - Optional GLMakie illustrations for Euler.jl
-# Include Euler.jl first in the same parent module.
+# EulerGraphics.jl - Interactive complex arithmetic for Queenie
 #
 # Author: Niall Palfreyman, 30/12/2026 (Euler integration)
 #==============================================================================#
 module EulerGraphics
 
-#------------------------------------------------------------------------------#
-# Exports
-#------------------------------------------------------------------------------#
-export	argand, show_addition, show_multiplication, show_euler,
-	show_interference, complex_field
-
+#==============================================================================#
+# Preamble
+#==============================================================================#
 using GLMakie
-include( "Euler.jl")
-using .Euler
+include("Euler.jl")
+using .Euler: pretty
+
+const PHASE_ANGLES = [0.0, pi/4, pi/2, pi, 5pi/4, 3pi/2, 7pi/4, 2pi]
+const PHASE_COLOURS = RGBf[
+	RGBf(1, 0, 0), RGBf(1, 0.5, 0), RGBf(1, 1, 0),
+	RGBf(0, 0.45, 0), RGBf(0, 1, 1), RGBf(0, 0, 1),
+	RGBf(1, 0, 1), RGBf(1, 0, 0)
+]
 
 #==============================================================================#
-# Module methods
+# Public interface
 #==============================================================================#
-"""Draw a complex plane."""
-function plane( title, radius)
-	fig = Figure(size=(650,600))
-	ax = Axis(fig[1,1]; title, xlabel="Real", ylabel="Imaginary",
-			  aspect=DataAspect(), limits=(-radius,radius,-radius,radius))
+export phasecolour, demo
 
-	hlines!( ax, [0.0]; color=:grey80)
-	vlines!( ax, [0.0]; color=:grey80)
+#------------------------------------------------------------------------------#
+# Phase colours
+#------------------------------------------------------------------------------#
+"""Map complex phase to a cyclic rainbow colour; zero is grey."""
+function phasecolour(z::Number)
+	iszero(z) && return RGBf(0.5, 0.5, 0.5)
 
-	fig, ax
+	theta = mod(angle(z), 2pi)
+	i = min(searchsortedlast(PHASE_ANGLES, theta), length(PHASE_ANGLES)-1)
+	t = (theta-PHASE_ANGLES[i])/(PHASE_ANGLES[i+1]-PHASE_ANGLES[i])
+	a, b = PHASE_COLOURS[i], PHASE_COLOURS[i+1]
+
+	RGBf((1-t)*a.r+t*b.r, (1-t)*a.g+t*b.g, (1-t)*a.b+t*b.b)
+end
+
+#==============================================================================#
+# Implementation
+#------------------------------------------------------------------------------#
+# Formatting and Argand planes
+#------------------------------------------------------------------------------#
+phase_label(theta; digits=3) = "$(round(theta/pi; digits))π"
+
+function argand_plane!(ax)
+	ts = range(0, 2pi; length=361)
+	lines!(ax, cos.(ts), sin.(ts); color=:grey, linestyle=:dash)
+	hlines!(ax, [0.0]; color=:grey, linewidth=1)
+	vlines!(ax, [0.0]; color=:grey, linewidth=1)
+
+	ax.xzoomlock = true
+	ax.yzoomlock = true
+	ax.xpanlock = true
+	ax.ypanlock = true
+	ax
 end
 
 #------------------------------------------------------------------------------#
-"""Draw an arrow from origin to z."""
-function vector!( ax, z; origin=0im, color=:royalblue)
-	x,y = Float64(real(origin)),Float64(imag(origin))
-	dx,dy = Float64(real(z)),Float64(imag(z))
+# Complex vectors and addition
+#------------------------------------------------------------------------------#
+function complex_vector!(ax, value; linewidth=5, linestyle=:solid)
+	path = lift(value) do z
+		Point2f[Point2f(0, 0), Point2f(real(z), imag(z))]
+	end
+	endpoint = lift(value) do z
+		Point2f[Point2f(real(z), imag(z))]
+	end
+	colour = lift(phasecolour, value)
 
-	arrows!(ax, [Point2f(x,y)], [Vec2f(dx,dy)]; color, arrowsize=15)
+	lines!(ax, path; color=colour, linewidth, linestyle)
+	scatter!(ax, endpoint; color=colour, markersize=12)
 end
 
 #------------------------------------------------------------------------------#
-"""Represent z as an arrow in the Argand diagram."""
-function argand( z::Number)
-	fig,ax = plane("Complex number: $(pretty(z))", max(1.2,1.2*abs(z)))
-	vector!(ax,z)
-	fig
+function addition_path!(ax, z1, z2, mode)
+	path = lift(z1, z2, mode) do a, b, operation
+		operation == :sum ?
+			Point2f[Point2f(real(a), imag(a)),
+					Point2f(real(a+b), imag(a+b))] : Point2f[]
+	end
+	lines!(ax, path; color=:dodgerblue, linewidth=3, linestyle=:dash)
 end
 
 #------------------------------------------------------------------------------#
-"""Represent complex addition as vector addition."""
-function show_addition( a::Number,b::Number)
-	fig,ax = plane("Addition: a + b", max(1.2,1.2*maximum(abs,(a,b,a+b))))
-
-	vector!(ax,a)
-	vector!(ax,b; origin=a,color=:orange)
-	vector!(ax,a+b; color=:forestgreen)
-
-	fig
+# Multiplication as successive rotations
+#------------------------------------------------------------------------------#
+function rotation_arc(start, sweep)
+	n = max(2, ceil(Int, 120*abs(sweep)/pi))
+	[begin
+		theta = start + t*sweep
+		radius = 0.65 + 0.12*theta/(2pi)
+		Point2f(radius*cos(theta), radius*sin(theta))
+	end for t in range(0, 1; length=n)]
 end
 
 #------------------------------------------------------------------------------#
-"""Represent complex multiplication as vector transformation."""
-function show_multiplication( a::Number,b::Number)
-	fig,ax = plane("Multiplication: ab", max(1.2,1.2*maximum(abs,(a,b,a*b))))
-
-	vector!(ax,a)
-	vector!(ax,b; color=:orange)
-	vector!(ax,a*b; color=:forestgreen)
-
-	fig
+function rotation_arcs!(ax, theta1, theta2, z1, z2, mode)
+	first = lift(theta1, z1, z2, mode) do a, u, v, operation
+		operation == :product && !iszero(u) && !iszero(v) ?
+			rotation_arc(0, a) : Point2f[]
+	end
+	second = lift(theta1, theta2, z1, z2, mode) do a, b, u, v, operation
+		operation == :product && !iszero(u) && !iszero(v) ?
+			rotation_arc(a, b) : Point2f[]
+	end
+	lines!(ax, first; color=:orange, linewidth=4)
+	lines!(ax, second; color=:dodgerblue, linewidth=4)
 end
 
-#------------------------------------------------------------------------------#
-"""Represent Euler's formula as vector rotation."""
-function show_euler( theta::Real)
-	fig,ax = plane("Euler's formula: θ = $(round(theta;digits=3)) rad", 1.2)
-	ts = range(0,2pi;length=361)
-
-	lines!(ax,cos.(ts),sin.(ts);color=:grey50)
-	vector!(ax,cisangle(theta);color=:crimson)
-
-	fig
-end
-
-#------------------------------------------------------------------------------#
-"""Illustrate interference through complex-amplitude addition."""
-function show_interference( a::Number, b::Number)
-	fig,ax = plane("Interference: |a+b|² = $(round(abs2(a+b);digits=3))",
-				   max(1.2,1.2*maximum(abs,(a,b,a+b))))
-	
-	vector!(ax,a)
-	vector!(ax,b; origin=a,color=:orange)
-	vector!(ax,a+b; color=:forestgreen)
-
-	fig
-end
-
-#------------------------------------------------------------------------------#
-"""    complex_field( xs, ys, values; representation=:phase)
-
-Display a sampled 2D classical complex field. `values[i,j]` corresponds to
-`xs[i], ys[j]`. `:phase` shows phase (undefined at zeros, masked),
-`:magnitude` shows |z|, and `:combined` uses phase hue and magnitude brightness.
-This is a visual foundation for later field-mode and QFT lessons, not a
-representation of a quantum field operator.
+#==============================================================================#
+# Demonstration
+#==============================================================================#
 """
-function complex_field( xs::AbstractVector, ys::AbstractVector,
-					values::AbstractMatrix{<:Number}; representation=:phase)
-	size(values) == (length(xs),length(ys)) ||
-		throw(DimensionMismatch("values must have size (length(xs), length(ys))"))
-	representation in (:phase,:magnitude,:combined) ||
-		throw(ArgumentError("representation must be :phase, :magnitude or :combined"))
+	demo()
 
-	fig = Figure(size=(700,580))
-	ax = Axis(fig[1,1]; xlabel="x",ylabel="y",title="Complex field: $(representation)",
-			  aspect=DataAspect())
-	
-	magnitudes = abs.(values)
-	if representation == :magnitude
-		hm = heatmap!(ax,xs,ys,magnitudes;colormap=:viridis)
-		Colorbar(fig[1,2],hm;label="Magnitude |ψ|")
-	elseif representation == :phase
-		phases = map(z -> iszero(z) ? NaN : mod2pi(angle(z)), values)
-		hm = heatmap!(ax,xs,ys,phases;colormap=:hsv,colorrange=(0,2pi))
-		Colorbar(fig[1,2],hm;label="Phase (radians)")
-	else
-		peak = maximum(magnitudes;init=0.0)
-		# HSV hue follows phase; value follows normalised magnitude.
-		colors = map(values,magnitudes) do z,m
-			h = iszero(z) ? 0.0 : mod2pi(angle(z))/(2pi)
-			v = iszero(peak) ? 0.0 : m/peak
-			GLMakie.Colors.HSV(h*360,1.0,v)
-		end
-		heatmap!(ax,xs,ys,colors)
+Explore z₁, z₂ and their sum or product. Initially,
+z₁ = 2exp(0.5πim), z₂ = 1.5exp(0.75πim).
+"""
+function demo()
+	fig = Figure(size=(1500, 1000))
+	mode = Observable(:product)
+
+	axes = [Axis(fig[1, i];
+		title=("z₁", "z₂", "z₃")[i],
+		xlabel="Real", ylabel="Imaginary",
+		aspect=AxisAspect(1),
+		limits=(-4.2, 4.2, -4.2, 4.2)) for i in 1:3]
+
+	for i in 1:3
+		colsize!(fig.layout, i, Auto(false, 1))
+	end
+	foreach(argand_plane!, axes)
+
+	sliders = SliderGrid(
+		fig[4, 1:3],
+		(label="|z₁|", range=0:0.001:2, startvalue=2.0,
+		 format=x -> string(round(x; digits=3)), snap=false),
+		(label="θ₁", range=range(0, 2pi; length=6284),
+		 startvalue=pi/2, format=phase_label, snap=false),
+		(label="|z₂|", range=0:0.001:2, startvalue=1.5,
+		 format=x -> string(round(x; digits=3)), snap=false),
+		(label="θ₂", range=range(0, 2pi; length=6284),
+		 startvalue=3pi/4, format=phase_label, snap=false);
+		value_column_width=110
+	)
+
+	r1, t1, r2, t2 = (s.value for s in sliders.sliders)
+	z1 = lift((r, t) -> r*cis(t), r1, t1)
+	z2 = lift((r, t) -> r*cis(t), r2, t2)
+	z3 = lift(z1, z2, mode) do a, b, operation
+		operation == :sum ? a+b : a*b
 	end
 
+	complex_vector!(axes[1], z1)
+	complex_vector!(axes[2], z2)
+
+	# In the third diagram, show both input vectors and their result.
+	complex_vector!(axes[3], z1; linewidth=2, linestyle=:dash)
+	complex_vector!(axes[3], z2; linewidth=2, linestyle=:dot)
+	complex_vector!(axes[3], z3)
+	addition_path!(axes[3], z1, z2, mode)
+	rotation_arcs!(axes[3], t1, t2, z1, z2, mode)
+
+	for (i, value) in enumerate((z1, z2, z3))
+		description = lift(value) do z
+			"$(("z₁", "z₂", "z₃")[i]) = $(pretty(z))"
+		end
+		Label(fig[2, i], description; fontsize=18, tellwidth=false)
+	end
+
+	button = Button(fig[3, 2]; label="Switch to addition", width=240)
+	on(button.clicks) do _
+		mode[] = mode[] == :product ? :sum : :product
+		button.label[] = mode[] == :product ?
+			"Switch to addition" : "Switch to multiplication"
+	end
+
+	explanation = lift(r1, r2, t1, t2, z3, mode) do a, b, alpha, beta, result, operation
+		if operation == :sum
+			"z₃ = z₁ + z₂ = $(pretty(result))\n" *
+			"Blue dashed segment: translate z₂ to the tip of z₁."
+		elseif iszero(result)
+			"|z₃| = |z₁| × |z₂| = 0\nZero has no defined phase."
+		else
+			magnitude = "|z₃| = |z₁| × |z₂| = " *
+				"$(round(a; digits=3)) × $(round(b; digits=3)) = " *
+				"$(round(a*b; digits=3))"
+			total = alpha + beta
+			phase = "θ₃ = θ₁ + θ₂ = $(phase_label(alpha)) + " *
+				"$(phase_label(beta)) = $(phase_label(total)) ≡ " *
+				"$(phase_label(mod(total, 2pi))) (mod 2π)"
+			magnitude * "\n" * phase
+		end
+	end
+	Label(fig[5, 1:3], explanation; fontsize=21,
+		  tellwidth=false, justification=:center)
+
+	construction = lift(mode) do operation
+		operation == :product ?
+			"Dashed: z₁    Dotted: z₂    Solid: z₃    " *
+			"Orange arc: θ₁    Blue arc: additional θ₂" :
+			"Dashed: z₁    Dotted: z₂    Solid: z₃"
+	end
+	Label(fig[6, 1:3], construction; fontsize=17, tellwidth=false)
+
 	fig
-end
-
-#==============================================================================#
-# Demonstration code
-#==============================================================================#
-function demo()
-    println("\nEulerGraphics: Complex-plane illustrations\n")
-
-    a, b = 1 + im, -0.5 + 1im
-
-    display(argand(a))
-    display(show_addition(a, b))
-    display(show_euler(π/3))
-
-    nothing
 end
 
 end # module EulerGraphics
