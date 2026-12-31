@@ -14,8 +14,8 @@ using .Tensors
 import .Tensors: pretty
 
 export	State, DensityState, ket, bra, qubit, basis, bitket, off, on, OFF, ON,
-	isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
-	density, mixture, purity, partialtrace, probability, prob, phase, proborder,
+	UP, DOWN, isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
+	density, mixture, purity, partialtrace, probability, phase, proborder,
 	bitindex, bitstring, decindex, basislabel, tensorview, statefromtensor
 export	Tensor, ⊗, ↑, kpow, ident, isclose, format_complex, pretty,
 	ishermitian, isunitary, ispermutation
@@ -163,10 +163,12 @@ function basis(n::Int=1)
 end
 
 #------------------------------------------------------------------------------#
-off(n::Int=1) = basis(n, 1)
-on(n::Int=1) = basis(n, 1 << n)
-const OFF = off(1)
-const ON = on(1)
+off( n::Int=1)	= basis(n, 1)			# n-bit OFF state
+on( n::Int=1)	= basis(n, 1 << n)		# n-bit ON state
+const OFF		= off(1)				# 1-bit OFF state
+const UP		= OFF					# Stern-Gerlach spin +z
+const ON		= on(1)					# 1-bit ON state
+const DOWN		= ON					# Stern-Gerlach spin -z
 
 #------------------------------------------------------------------------------#
 bitket(b::BitIndex) = basis(length(b), decindex(b))

@@ -45,12 +45,12 @@ function optest( op::Operator, stt::State, namps::Int=1)
 	n_bits = nbits(stt)
 	argidx = proborder(stt)[1:namps]
 	argsig = stt[argidx]
-	argprb = prob.(argsig)
+	argprb = abs2.(argsig)
 	argstr = collect(zip( bits2str.(bits.(argidx, n_bits)), argprb))
 	imgstt = op(stt)
 	imgidx = proborder(imgstt)[1:namps]
 	imgsig = imgstt[imgidx]
-	imgprb = prob.(imgsig)
+	imgprb = abs2.(imgsig)
 	imgstr = collect(zip( bits2str.(bits.(imgidx, n_bits)), imgprb))
 	println( replace( "Operator maps $argstr :-> $imgstr.", "\"" => ""))
 end
