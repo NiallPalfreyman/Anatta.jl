@@ -123,3 +123,25 @@ This audit is intended to be committed as `docs/QueenieAudit.md` and updated wit
   Bell-state preparation, partial traces and controlled-gate
   operations passed their initial tests.
 
+- **31 December 2026:** Deutsch regression completed.
+  All 52 assertions passed across three test groups.
+  The four reversible oracles, single-query classification
+  and input-state preservation were verified.
+  Combined regression total: 74 passing assertions.
+  Labs 606–607: computational foundation verified.
+
+  - **31 December 2026:** Grover regression completed.
+  All 46 assertions passed across five test groups.
+  Verified two-qubit superposition, phase oracles,
+  diffusion, amplitude amplification and over-rotation.
+  Cumulative regression total: 120 passing assertions.
+  Labs 610–611: computational foundation verified.
+
+  - **31 December 2026:** QFT regression completed.
+  All 29 assertions passed across five test groups.
+  Verified two-qubit QFT construction, unitarity,
+  Fourier amplitudes, inverse transformation and
+  zero-frequency behaviour.
+  Cumulative regression total: 149 passing assertions.
+
+  
