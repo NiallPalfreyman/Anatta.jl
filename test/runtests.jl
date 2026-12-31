@@ -41,3 +41,43 @@ using .Queenie
 
 	@test isclose(result, expected)
 end
+
+@testset "Queenie tensor operations" begin
+
+	# ----------------------------------------------------------
+	# Kronecker product
+	# ----------------------------------------------------------
+
+	ψ = kron(UP, DOWN)
+
+	@test nbits(ψ) == 2
+	@test isclose(ψ, bitket("01"))
+
+	# ----------------------------------------------------------
+	# Kronecker power
+	# ----------------------------------------------------------
+
+	ψ = kpow(UP, 3)
+
+	@test nbits(ψ) == 3
+	@test isclose(ψ, bitket("000"))
+
+	# ----------------------------------------------------------
+	# Tensor-product associativity
+	# ----------------------------------------------------------
+
+	a = kron(kron(UP, DOWN), UP)
+	b = kron(UP, kron(DOWN, UP))
+
+	@test isclose(a, b)
+
+	# ----------------------------------------------------------
+	# Kronecker power consistency
+	# ----------------------------------------------------------
+
+	a = kpow(DOWN, 3)
+	b = kron(DOWN, kron(DOWN, DOWN))
+
+	@test isclose(a, b)
+
+end
