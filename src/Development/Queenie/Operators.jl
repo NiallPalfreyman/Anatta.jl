@@ -29,7 +29,7 @@ export	Operator, GateApplication, GateSequence, GateParallel, apply!, matrix,
 # Re-export States:
 export	State, DensityState, ket, bra, qubit, basis, bitket, off, on, OFF, ON,
 	UP, DOWN, isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
-	density, mixture, purity, probability, prob, phase, proborder,
+	density, mixture, purity, partialtrace, probability, prob, phase, proborder,
 	bitindex, bitstring, decindex, basislabel, tensorview, statefromtensor
 
 # Re-export Tensors:

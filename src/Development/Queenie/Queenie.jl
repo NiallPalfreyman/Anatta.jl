@@ -16,8 +16,8 @@ export	Tensor, ⊗, ↑, kpow, ident, isclose, format_complex, pretty_tensor,
 
 # Re-export States:
 export	State, DensityState, ket, bra, qubit, basis, bitket, off, on, OFF, ON,
-	isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
-	density, mixture, purity, probability, prob, phase, proborder,
+	UP, DOWN, isket, isbra, nbits, amps, normalise, normalise!, isnormalised,
+	density, mixture, purity, partialtrace, probability, prob, phase, proborder,
 	bitindex, bitstring, decindex, basislabel, tensorview, statefromtensor
 
 # Reexport Operators:
