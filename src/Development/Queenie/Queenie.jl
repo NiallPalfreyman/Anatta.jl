@@ -22,7 +22,7 @@ export	State, DensityState, ket, bra, qubit, basis, bitket, off, on, OFF, ON,
 
 # Reexport Operators:
 export	Operator, GateApplication, GateSequence, GateParallel, apply!, matrix,
-	trace, projector, ▷, rotation, g_Id, g_X, g_Y, g_Z, g_Not,
+	trace, projector, rotation, g_Id, g_X, g_Y, g_Z, g_Not,
 	s_x, s_y, s_z, g_H, g_Rx, g_Ry, g_Rz, g_Swap,
 	c_Not, c_Not0, cc_Not, g_Toffoli, ctrl, demo, test
 
@@ -80,7 +80,7 @@ function bell_state( a::Int=0, b::Int=0)
 	a in [0,1] && b in [0,1] || throw(ArgumentError("Arguments must be integer bits."))
 
 	psi = bitket("$a$b")
-	(g_H() ▷ c_Not())(psi)
+	(g_H() >> c_Not())(psi)
 end
 
 #------------------------------------------------------------------------------#
@@ -90,7 +90,7 @@ Construct the maximally entangled n-qubit Greenberger, Horne, Zeilinger state.
 function ghz_state( nbits::Int=3)
 	ghz_circuit = g_H()
 	for bit in 1:nbits-1
-		ghz_circuit = ghz_circuit ▷ c_Not(bit,bit+1)
+		ghz_circuit = ghz_circuit >> c_Not(bit,bit+1)
 	end
 
 	ghz_circuit(off(nbits))

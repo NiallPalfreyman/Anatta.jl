@@ -22,7 +22,7 @@ import .States.Tensors
 # Exports
 #------------------------------------------------------------------------------#
 export	Operator, GateApplication, GateSequence, GateParallel, apply!, matrix,
-	trace, projector, ▷, rotation, g_Id, g_X, g_Y, g_Z, g_Not,
+	trace, projector, rotation, g_Id, g_X, g_Y, g_Z, g_Not,
 	s_x, s_y, s_z, g_H, g_Rx, g_Ry, g_Rz, g_Swap,
 	c_Not, c_Not0, cc_Not, g_Toffoli, ctrl, demo, spin_demo, test
 
@@ -182,12 +182,12 @@ _steps(x::Union{Operator,GateApplication,GateParallel}) =
 
 #------------------------------------------------------------------------------#
 """
-	a ▷ b
+	a >> b
 
 Sequential circuit: execute `a`, then `b`. Unplaced operators default to
 qubits 1:nbits(op). Sequential brackets flatten; parallel groups remain intact.
 """
-▷(a::GateStep,b::GateStep) = GateSequence(vcat(_steps(a),_steps(b)))
+Base.:>>(a::GateStep,b::GateStep) = GateSequence(vcat(_steps(a),_steps(b)))
 
 #------------------------------------------------------------------------------#
 """`a ∘ b`: execute b, then a (mathematical composition)."""
@@ -618,8 +618,8 @@ function demo()
 	# 1. Prepare a pure state and construct a circuit.
 	println()
 	ψ = bitket("000")
-	circuit = (g_H()(1) ⊗ g_X()(3)) ▷
-			  c_Not(1,3) ▷ g_Ry(π/4)(2)
+	circuit = (g_H()(1) ⊗ g_X()(3)) >>
+			  c_Not(1,3) >> g_Ry(π/4)(2)
 
 	println( "Initial pure state:")
 	display(ψ)
@@ -740,10 +740,10 @@ function test()
 
 	ψ0 = bitket("000")
 
-	@assert isclose((a ▷ b ▷ c)(ψ0), c(b(a(ψ0))))
+	@assert isclose((a >> b >> c)(ψ0), c(b(a(ψ0))))
 	@assert isclose((a ∘ b)(OFF), a(b(OFF)))
-	@assert isclose((a ▷ b)(OFF), b(a(OFF)))
-	@assert isclose(((a ▷ b) ▷ c)(ψ0), c(b(a(ψ0))))
+	@assert isclose((a >> b)(OFF), b(a(OFF)))
+	@assert isclose(((a >> b) >> c)(ψ0), c(b(a(ψ0))))
 
 	@assert matrix(a) == a.matrix
 	@assert isapprox(
@@ -766,17 +766,17 @@ function test()
 	)
 
 	@assert isclose(matrix(p,3)(ψ0), p(ψ0))
-	@assert isclose((p ▷ c)(ψ0), c(p(ψ0)))
-	@assert (p ▷ c).steps[1] isa GateParallel
+	@assert isclose((p >> c)(ψ0), c(p(ψ0)))
+	@assert (p >> c).steps[1] isa GateParallel
 	@assert (g_H()(1) ⊗ g_X()(3) ⊗ g_Z()(2)) isa GateParallel
 
 	independent =
-		(g_H()(1) ▷ g_Z()(1)) ⊗
-		(g_X()(3) ▷ g_H()(3))
+		(g_H()(1) >> g_Z()(1)) ⊗
+		(g_X()(3) >> g_H()(3))
 
 	serial =
-		g_X()(3) ▷ g_H()(3) ▷
-		g_H()(1) ▷ g_Z()(1)
+		g_X()(3) >> g_H()(3) >>
+		g_H()(1) >> g_Z()(1)
 
 	@assert isclose(independent(ψ0), serial(ψ0))
 
@@ -850,8 +850,8 @@ function test()
 	ρ = DensityState(ψ)
 
 	circuit =
-		(g_H()(1) ⊗ g_X()(3)) ▷
-		c_Not(1,3) ▷
+		(g_H()(1) ⊗ g_X()(3)) >>
+		c_Not(1,3) >>
 		g_Ry(π/4)(2)
 
 	ψ1 = circuit(ψ)
@@ -923,7 +923,7 @@ function test()
 #------------------------------------------------------------------------------#
 	bell = c_Not(1,2)(g_H()(1)(bitket("00")))
 	mixed = mixture([bell,bitket("01")],[0.6,0.4])
-	c2 = g_Rx(π/3)(2) ▷ c_Not(2,1)
+	c2 = g_Rx(π/3)(2) >> c_Not(2,1)
 	U = matrix(c2,2).matrix
 	evolved = c2(mixed)
 	@assert isapprox(evolved.matrix,U*mixed.matrix*U';atol=1e-10)
@@ -938,7 +938,7 @@ function test()
 	original = copy(ρ.matrix)
 	rejected = false
 	try
-		apply!(ρ,g_H()(1) ▷ g_X()(3))
+		apply!(ρ,g_H()(1) >> g_X()(3))
 	catch err
 		err isa BoundsError || rethrow()
 		rejected = true
@@ -947,7 +947,7 @@ function test()
 	
 	rejected = false
 	try
-		apply!(ρ,g_H()(1) ▷ projector(OFF)(2))
+		apply!(ρ,g_H()(1) >> projector(OFF)(2))
 	catch err
 		err isa ArgumentError || rethrow()
 		rejected = true
