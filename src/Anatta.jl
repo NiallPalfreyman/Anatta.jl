@@ -1,387 +1,271 @@
-#========================================================================================#
-"""
-	Anatta
-
-Anatta: Understanding Nature in terms of processes instead of things.
-
-This is the central switchboard for the Anatta project, which will gradually build up into a
-full course in using Julia to understand the world in terms of non-self (anatta).
-
-To get started, simply install and load the Anatta library, then enter:
-Anatta.go()
-
-Author: Niall Palfreyman, 01/01/2023
-"""
+#==============================================================================#
+# Anatta.jl - Ani's learner-facing session and laboratory interface
+# The core deliberately uses no external scientific-computing packages.
+#==============================================================================#
 module Anatta
 
-# Externally callable methods of Anatta
-export Activity, act, ani, askme, hint, home, home!, lab, act!, lab!, reply, setup
+#==============================================================================#
+# Preamble
+#==============================================================================#
+include("Session.jl")
 
-#-----------------------------------------------------------------------------------------
-# Module fields:
+#==============================================================================#
+# Public interface
+#==============================================================================#
+export Activity, act, act!, ani, askme, demo, go, hint, home, home!
+export lab, lab!, reply, setup
 
-include("Session.jl")					# Include definitions of Session and Activity types.
+#------------------------------------------------------------------------------#
+"The current learner session, initially unregistered."
+const session = Session()
 
-session = Session()						# Create the single Anatta session
+#==============================================================================#
+# Implementation: learner identity and persistent progress
+#==============================================================================#
 
-#-----------------------------------------------------------------------------------------
-# Module methods:
-#-----------------------------------------------------------------------------------------
-"""
-	Anatta.go()
+#------------------------------------------------------------------------------#
+"Locate the installed repository, rather than relying on the working folder."
+repository() = normpath(joinpath(@__DIR__, ".."))
 
-Initiate a new Anatta session. First, establish the name of the learner, then look up whether
-Ani already possesses persistent registry information on that learner. If not, create a new
-registry entry for the learner. In either case, decide which laboratory, current Activity and
-Anatta home directory this learner requires, and initialise the session accordingly.
+#------------------------------------------------------------------------------#
+"Use one simple, filesystem-safe learner identifier."
+function learner_key(name::String)
+	key = strip(name)
+	isempty(key) && throw(ArgumentError("Learner name cannot be empty"))
+	occursin(r"^[\p{L}\p{N} _-]+$", key) ||
+		throw(ArgumentError("Use letters, digits, spaces, _ or -"))
+	key
+end
 
-# Examples
-```julia
-julia> Anatta.go()
-Welcome to Anatta: A julian guide to ...
-```
-"""
-function go()
-	global session					# We're setting up the global session
-	install!(session)				# Ensure file structure fulfills all requirements
+#------------------------------------------------------------------------------#
+"The progress file is outside the installed package."
+registry_file(s::Session) = joinpath(s.anatta_config, s.learner * ".lnr")
 
-	# Personalise the session for this learner:
-	println()
-	println( "Welcome to Anatta: A julian guide to understanding the world in terms of processes :)\n")
-	print( "My name is Ani! What's yours?  ")
-	session.learner = readline()
-	println( "\nHi ", session.learner, "! Just setting things up for you ...")
-
-	# Ensure session learner file exists:
-	lnr_file = joinpath(session.anatta_config,session.learner*".lnr")
-	if !(isfile(lnr_file))
-		cp( joinpath(session.anatta_config,"Ani.lnr"), lnr_file)
+#------------------------------------------------------------------------------#
+"Write progress atomically so interruption does not leave half a record."
+function save()
+	s = session
+	mkpath(s.anatta_config)
+	path = registry_file(s)
+	temporary = tempname(s.anatta_config)
+	try
+		open(temporary, "w") do io
+			println(io, s.lab_num)
+			println(io, s.current_act)
+			println(io, s.home_dir)
+		end
+		mv(temporary, path; force=true)
+	finally
+		isfile(temporary) && rm(temporary)
 	end
-
-	# Grab information on learner's current progress:
-	istream = open(lnr_file)
-	session.lab_num = parse(Int,readline(istream))
-	session.current_act = parse(Int,readline(istream))
-	session.home_dir = readline(istream)
-	close(istream)
-
-	# Open the requested labfile:
-	home()
-	lab!(session.lab_num,session.current_act)
+	nothing
 end
 
-#-----------------------------------------------------------------------------------------
-"""
-	ani()
-
-Ask Ani to display a friendly menu of Anatta commands.
-"""
-function ani()
-	greeting = [
-		"Hi, here I am!", "Interesting stuff this, isn't it?", "G'day cobber!",
-		"You're doing a grand job!", "You have such lovely eyes!",
-		"Salam aleikum!", "Namasté!"
-	]
-
-	println( rand(greeting)*" :) Here's a complete list of Anatta commands:")
-	println( "   act()                : Display the current activity number")
-	println( "   act!(act=next)       : Move to the learning activity 'act'")
-	println( "   ani()                : Ask me to display this list of Anatta functions")
-	println( "   askme()              : Tell you the current activity")
-	println( "   demo()               : Execute any available demo code for the current activity")
-	println( "   hint()               : Display a hint for the current activity")
-	println( "   home!(dir=pwd())     : Set your Anatta home folder")
-	println( "   home()               : Move to your Anatta home folder")
-	println( "   lab()                : Display the current laboratory number")
-	println( "   lab!(lab=next)       : Move to the laboratory 'lab'")
-	println( "   reply(response=skip) : Submit your response to the current activity")
-	println( "   setup(library)       : Copy Anatta library to home Development folder")
-	println( "   setup()              : Install any new Scripts after updating your Anatta version.")
+#------------------------------------------------------------------------------#
+"Restore an existing record or start at the first available lab."
+function restore!(s::Session)
+	path = registry_file(s)
+	if isfile(path)
+		lines = readlines(path)
+		length(lines) == 3 || error("Invalid learner registry: $path")
+		s.lab_num = parse(Int, lines[1])
+		s.current_act = parse(Int, lines[2])
+		s.home_dir = lines[3]
+	else
+		s.lab_num = first_lab()
+		s.current_act = 1
+		s.home_dir = joinpath(homedir(), "Anatta", s.learner)
+	end
+	s.lab_num >= 0 && s.current_act >= 1 ||
+		error("Invalid lab or Activity number in learner registry")
+	mkpath(s.home_dir)
+	nothing
 end
 
-#-----------------------------------------------------------------------------------------
-"""
-	home!( dir::String=pwd())
+#------------------------------------------------------------------------------#
+"Find the first available numbered lab without assuming Lab000 exists."
+function first_lab()
+	folder = joinpath(repository(), "Labs")
+	isdir(folder) || error("Anatta Labs directory is missing: $folder")
+	numbers = Int[]
+	for name in readdir(folder)
+		match_result = match(r"^Lab(\d+)\.jl$", name)
+		isnothing(match_result) ||
+			push!(numbers, parse(Int, match_result.captures[1]))
+	end
+	isempty(numbers) && error("No numbered labs found in $folder")
+	minimum(numbers)
+end
 
-Set the learner's home directory.
-"""
-function home!( dir::String=pwd())
-	cd( dir)							# Check that the directory actually exists
-	session.home_dir = dir				# Then set new home directory
+#------------------------------------------------------------------------------#
+"Set up paths and restore one learner's saved position."
+function install!(s::Session, learner::String)
+	s.anatta_home = repository()
+	s.anatta_config = joinpath(DEPOT_PATH[1], "Anatta")
+	s.learner = learner_key(learner)
+	mkpath(s.anatta_config)
+	restore!(s)
+	nothing
+end
 
-	setup()								# Setup Scripts and Tools
+#==============================================================================#
+# Implementation: loading laboratories and preparing resources
+#==============================================================================#
+
+#------------------------------------------------------------------------------#
+"Find the Activity vector supplied by a lab without altering the old one."
+function read_lab(number::Int)
+	path = labfile(repository(), number)
+	isfile(path) || throw(ArgumentError("Lab not found: $path"))
+	# A fresh module prevents old lab definitions leaking into a new lab.
+	workspace = Module(gensym(:AnattaLab))
+	Core.eval(workspace, :(using Base))
+	Core.eval(workspace, :(const Activity = $Activity))
+	Core.eval(workspace, :(const session = $session))
+	items = Base.include(workspace, path)
+	items isa AbstractVector{Activity} ||
+		error("Lab activities must be a vector of Activity objects")
+	isempty(items) && error("Lab contains no Activities: $path")
+	collect(Activity, items)
+end
+
+#------------------------------------------------------------------------------#
+"Switch labs only after the new lab has loaded successfully."
+function lab!(number::Int=session.lab_num, activity::Int=1)
+	items = read_lab(number)
+	1 <= activity <= length(items) + 1 ||
+		throw(BoundsError(items, activity))
+	session.lab_num = number
+	session.current_act = activity
+	session.activities = items
 	save()
+	askme()
+end
+
+#------------------------------------------------------------------------------#
+"Make the next or selected Activity current and save that choice."
+function act!(number::Int=0)
+	position = number == 0 ? session.current_act + 1 :
+		number < 0 ? session.current_act + number : number
+	1 <= position <= length(session.activities) + 1 ||
+		throw(BoundsError(session.activities, position))
+	session.current_act = position
+	save()
+	askme()
+end
+
+#------------------------------------------------------------------------------#
+"Prepare a teaching resource in the learner's workspace if requested."
+function setup(library::String; force::Bool=false)
+	isempty(session.home_dir) && error("Start Anatta with go() first")
+	occursin(r"^[A-Za-z0-9_-]+$", library) ||
+		throw(ArgumentError("Invalid library name"))
+	source = joinpath(repository(), "src", "Development", library)
+	isdir(source) || throw(ArgumentError("Unavailable library: $library"))
+	target = joinpath(session.home_dir, library)
+	if ispath(target) && !force
+		println("Already available: $target")
+		return target
+	end
+	cp(source, target; force=force)
+	println("Prepared $library in $target")
+	target
+end
+
+#------------------------------------------------------------------------------#
+"Ensure that the learner's home folder exists."
+function setup()
+	isempty(session.home_dir) && error("Start Anatta with go() first")
+	mkpath(session.home_dir)
 	session.home_dir
 end
 
-#-----------------------------------------------------------------------------------------
-"""
-	home()
+#==============================================================================#
+# Public learner commands
+#==============================================================================#
 
-Move to the learner's home directory.
-"""
+#------------------------------------------------------------------------------#
+"Start or resume a learner's session."
+function go(; learner::String="")
+	if isempty(strip(learner))
+		print("Your name: ")
+		learner = readline()
+	end
+	install!(session, learner)
+	lab!(session.lab_num, session.current_act)
+end
+
+#------------------------------------------------------------------------------#
+"Show Ani's principal commands."
+function ani()
+	println("Ani: askme(), hint(), reply(answer), act!(), lab!()")
+	println("     home(), setup(\"Queenie\")")
+	nothing
+end
+
+#------------------------------------------------------------------------------#
+"Display the current lab number."
+lab() = println("Laboratory ", session.lab_num)
+
+#------------------------------------------------------------------------------#
+"Display the current Activity number."
+act() = println("Activity ", session.current_act, "/",
+	length(session.activities))
+
+#------------------------------------------------------------------------------#
+"Show the current Activity, or report that this lab is complete."
+function askme()
+	if session.current_act > length(session.activities)
+		println("Lab $(session.lab_num) complete.")
+		return nothing
+	end
+	act()
+	pose(session.activities[session.current_act])
+end
+
+#------------------------------------------------------------------------------#
+"Show the current Activity's hint, if one was supplied."
+function hint(activity::Activity=session.activities[session.current_act])
+	println(isempty(activity.hint) ? "No hint is available yet." :
+		"Hint: " * activity.hint)
+	nothing
+end
+
+#------------------------------------------------------------------------------#
+"Execute the current Activity's demonstration, if one exists."
+function demo(activity::Activity=session.activities[session.current_act])
+	isnothing(activity.demo) || Core.eval(@__MODULE__, activity.demo)
+	nothing
+end
+
+#------------------------------------------------------------------------------#
+"Pass the learner's evidence to success, then advance only on success."
+function reply(response=nothing)
+	activity = session.activities[session.current_act]
+	if evaluate(activity, response)
+		congratulate()
+		act!()
+	else
+		commiserate(activity)
+	end
+	nothing
+end
+
+#------------------------------------------------------------------------------#
+"Return to the learner's working directory."
 function home()
+	isempty(session.home_dir) && error("Start Anatta with go() first")
 	cd(session.home_dir)
 	session.home_dir
 end
 
-#-----------------------------------------------------------------------------------------
-"""
-	hint( act::Activity=session.activity[session.current_act])
-
-Display a hint for the current activity
-"""
-function hint( act::Activity=session.activities[session.current_act])
-	if isempty(act.hint)
-		# No hint is given - display general remorse:
-		println( "No hint available - you're on your own here, I'm afraid! :-(")
-	else
-		# Display the available hint:
-		println( "Hint:  ", act.hint)
-	end
-end
-
-#-----------------------------------------------------------------------------------------
-"""
-	demo( act::Activity=session.activity[session.current_act])
-
-Execute any available demonstration code for the current activity.
-"""
-function demo( act::Activity=session.activities[session.current_act])
-	eval(act.demo)
-end
-
-#-----------------------------------------------------------------------------------------
-"""
-	askme()
-
-Display the current activity to the learner.
-If this activity exists, display it; otherwise move to next laboratory.
-"""
-function askme()
-	if session.current_act ≤ length(session.activities)
-		# There are new activities in this lab - go to the next one:
-		act()												# Display activity number
-		pose(session.activities[session.current_act])		# Display activity text
-	else
-		# Current activity was the last in the lab - go to next lab:
-		lab!()
-	end
-end
-
-#-----------------------------------------------------------------------------------------
-"""
-	lab()
-
-Display the current laboratory number to the learner.
-"""
-function lab()
-	println("Laboratory ",session.lab_num," ...")
-end
-
-#-----------------------------------------------------------------------------------------
-"""
-	act()
-
-Display the current activity number to the learner.
-"""
-function act()
-	println("Activity ",session.current_act,"/", length(session.activities), " ...")
-end
-
-#-----------------------------------------------------------------------------------------
-"""
-	reply( response=nothing)
-
-Learner replies to the current activity with the given response.
-If this response fulfills the current activity's success criterion, move on to the next
-activity; otherwise check with learner whether s/he wants to move on or to stay with the
-current activity.
-"""
-function reply( response=nothing)
-	if !evaluate(session.activities[session.current_act],response)
-		# Response is unsuccessful:
-		print("Do you want to try again? ")
-		userresponse = lowercase(readline())
-		if occursin('y',userresponse) || occursin("hint",userresponse)
-			return												# User wishes to proceed
-		end
-	end
-
-	# Whether response was correct, incorrect or missing, we're moving to the next activity:
-	println( "Let's move on ...\n")
-	act!()
-end
-
-#-----------------------------------------------------------------------------------------
-"""
-	act!( act::Int = 0)
-
-Move to the next activity.
-If act is provided, move to that number activity, otherwise move to the next activity in
-this lab. If that takes you beyond the end of this lab, move to the beginning of the next lab.
-"""
-function act!( act::Int = 0)
-	if act ≤ 0
-		# act is not an activity, but a step forward (=0) or backward (<0):
-		act = max( 1, session.current_act + (iszero(act) ? 1 : act))
-	end
-
-	if act ≤ length(session.activities)
-		# act is a valied activity - go to it:
-		session.current_act = act
-		save()
-		askme()
-	else
-		# We've completed last activity - go to next lab:
-		println( "That's the end of lab ", session.lab_num, ". Just preparing the next lab ...")
-		lab!()
-	end
-end
-
-#-----------------------------------------------------------------------------------------
-"""
-	lab!( lab_num::Int = -1, current_act::Int = 1)
-
-Move to the beginning of the next lab.
-If lab_num is specified, move to that number lab, otherwise move to the next lab. If that takes
-you beyond the end of the available labs, stay where you are and inform the learner.
-"""
-function lab!( lab_num::Int = -1, current_act::Int = 1)
-	if lab_num < 0
-		# No lab given - default to next lab after the current one:
-		lab_num = session.lab_num + 1
-	end
-
-	# Check validity of lab_file, then open it:
-	lab_file = labfile(session.anatta_home,lab_num)
-	if !isfile(lab_file)
-		# The new lab_file is not available in the lab directory:
-		println("Sorry: Lab number $(lab_num) is unavailable.")
-		return
-	end
-	session.activities = include(lab_file)
-	
-	# Update session information for the new laboratory:
-	session.lab_num = lab_num
-	session.current_act = current_act
+#------------------------------------------------------------------------------#
+"Choose an existing working directory and persist the choice."
+function home!(directory::String=pwd())
+	isdir(directory) || throw(ArgumentError("Not a directory: $directory"))
+	session.home_dir = abspath(directory)
 	save()
-
-	# Display welcome message to the new laboratory.
-	println()
-	println( "Great - I've set up the laboratory. Please note that if you have just completed")
-	println( "another lab in this Julia console, name conflicts may arise. You can clear these")
-	println( "by simply restarting the console and restarting Anatta.\n")
-	println( "Remember: your two most important commands are ...")
-	println( "    Enter askme() whenever you want to see the current learning activity")
-	println( "    Enter ani() at any time to ask me about your available options.")
-	println( "Have fun! :)\n")
-
-	# Display the new laboratory number:
-	lab()
+	home()
 end
 
-#-----------------------------------------------------------------------------------------
-"""
-	save()
-
-Save the status of the current session to the learner's registry file.
-Write lab_file and current_act to the usr file.
-"""
-function save()
-	# Open learner registry file.
-	os = open(joinpath(session.anatta_config,session.learner*".lnr"),"w")
-	println(os, session.lab_num)		# Save current laboratory
-	println(os, session.current_act)	# Save current activity
-	println(os, session.home_dir)		# Save learner's home folder
-	close(os)
-end
-
-#-----------------------------------------------------------------------------------------
-"""
-	setup( library::String; force=false)
-
-Set up the named library within the learner's home directory, forcing overwrite if requested.
-"""
-function setup( library::String; force=false)
-	# Check existence of the library code:
-	frompath = joinpath( session.anatta_home, "Development", library)
-	if !isdir(frompath)
-		println(frompath)
-		println("Sorry: The library $(library) is unavailable.")
-		return
-	end
-
-	# Check we're not accidentally overwriting an existing library:
-	development_path = joinpath(session.home_dir,"Development")
-	topath = joinpath(development_path,library)
-
-	# Only overwrite existing topath if learner insists:
-	if isdir(topath) && !force
-		println("Local library $(library) already exists. Specify force=true to overwrite.")
-		return
-	end
-
-	# Ensure Development directory exists:
-	if !isdir(development_path)
-		mkdir(development_path)
-	end
-
-	# Copy the development library across, then ensure Tools and Scripts are up to date:
-	cp( frompath, topath, force=true)
-	setup()
-	library
-end
-
-#-----------------------------------------------------------------------------------------
-"""
-	setup()
-
-Set up the Tools and Scripts in the home directory.
-"""
-function setup()
-	# Ensure tools are set up:
-#	tool_path = joinpath(session.home_dir,"Tools")
-#	cp( joinpath( session.anatta_home, "Tools"), tool_path, force=true)
-	# Ensure scripts are set up:
-	scripts_path = joinpath(session.home_dir,"Scripts")
-	cp( joinpath( session.anatta_home, "../Scripts"), scripts_path, force=true)
-end
-
-#-----------------------------------------------------------------------------------------
-"""
-	install!(session)
-
-First-time installation and check of the Anatta environment, installing any missing files.
-"""
-function install!(session::Session)
-	# Create path to Anatta labs registry:
-	session.anatta_home = dirname(@__FILE__)
-	session.anatta_config = joinpath(DEPOT_PATH[1],"Anatta")
-	session.learner = "Ani"
-
-	# Ensure Anatta config directory exists:
-	if !isdir(session.anatta_config)
-		mkdir(session.anatta_config)
-	end
-
-	# Initialise session learner data:
-	lnr_file = joinpath(session.anatta_config,session.learner*".lnr")
-	if !(isfile(lnr_file))
-		# Register info for new learner:
-		ostream = open(lnr_file,"w")
-		println(ostream, "0")		# Initial laboratory
-		println(ostream, "1")		# Initial activity
-		println(ostream, tempdir())
-		close(ostream)
-	end
-
-	# Grab information on learner's current progress:
-	istream = open(lnr_file)
-	session.lab_num = parse(Int,readline(istream))
-	session.current_act = parse(Int,readline(istream))
-	session.home_dir = readline(istream)
-	close(istream)
-end
-
-end # End of module Anatta
+end # module Anatta
