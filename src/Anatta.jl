@@ -209,8 +209,10 @@ function go( learner::String="")
 		learner = readline()
 	end
 
-	install!(session, learner)
-	lab!(session.lab_num, session.current_act)
+	install!( session, learner)
+	setup()
+	home()
+	lab!( session.lab_num, session.current_act)
 end
 
 #------------------------------------------------------------------------------#
@@ -219,8 +221,10 @@ function ani()
 	println( "Ani: Hi! I'm here to help you investigate and learn. :)")
 	println( "You are currently in Lab $(session.lab_num), Activity $(session.current_act).")
 	println()
-	println( "Use askme() for the current task, hint() for guidance,")
-	println( "    reply(answer) to give your response, and answer() to see an example.")
+	println( "Use askme() for the current task,")
+	println( "    hint() for guidance,")
+	println( "    reply(answer) to give your response, and")
+	println( "    answer() to see an example.")
 	println( "Use act!(), lab!(), home() and setup() to navigate.")
 	println( "Ask ani(askme), ani(hint) or ani(reply) for details.")
 
